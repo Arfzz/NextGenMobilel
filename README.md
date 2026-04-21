@@ -59,7 +59,7 @@ Nalarin hadir sebagai **pendamping digital** yang menjawab semua masalah di atas
 
 - **Peserta:** Pelajar SMA / Mahasiswa yang ingin mendaftar beasiswa
 - **Mentor:** Awardee beasiswa yang membantu membimbing peserta
-- **Admin/Pengelola:** Tim internal Nalarin yang mengatur kelas dan jadwal
+- **Admin/Pengelola:** Tim internal Nalarin 
 
 ---
 
