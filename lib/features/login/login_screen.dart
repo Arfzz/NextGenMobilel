@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../home/home_screen.dart';
 import '../mentor_dashboard/mentor_dashboard_screen.dart';
+import '../../core/services/auth_service.dart';
+import 'forgot_password_screen.dart';
 
 /// Figma canvas: 402 x 874
 /// Login screen — revised design: gradient background, new colors.
@@ -12,20 +14,59 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _usernameController = TextEditingController();
+  final _emailController    = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isLoading       = false;
+  String? _errorMessage;
+
+  final _authService = AuthService();
 
   @override
   void dispose() {
-    _usernameController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
+  Future<void> _handleLogin() async {
+    final email    = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _errorMessage = 'Email dan password tidak boleh kosong.');
+      return;
+    }
+
+    setState(() {
+      _isLoading    = true;
+      _errorMessage = null;
+    });
+
+    final result = await _authService.login(email, password);
+
+    if (!mounted) return;
+
+    if (result.success && result.user != null) {
+      final role = result.user!.role;
+      final destination = (role == 'mentor' || role == 'admin')
+          ? const MentorDashboardScreen()
+          : const HomeScreen();
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => destination),
+      );
+    } else {
+      setState(() {
+        _isLoading    = false;
+        _errorMessage = result.error ?? 'Login gagal.';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
+    final mq      = MediaQuery.of(context);
     final screenW = mq.size.width;
     final screenH = mq.size.height;
 
@@ -40,9 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
           height: screenH,
           child: Stack(
             children: [
-              // ═══════════════════════════════════════════
-              // LAYER 1 — Gradient background (full screen)
-              // ═══════════════════════════════════════════
+              // ═══ LAYER 1 — Gradient background ════
               Positioned.fill(
                 child: Image.asset(
                   'assets/images/backgroundBaru.png',
@@ -50,9 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              // ═══════════════════════════════════════════
-              // LAYER 2 — White bottom area (bg_bawah_login.png)
-              // ═══════════════════════════════════════════
+              // ═══ LAYER 2 — White bottom area ══════
               Positioned(
                 left: 0,
                 bottom: 0,
@@ -64,44 +101,34 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              // ═══════════════════════════════════════════
-              // LAYER 3 — Content
-              // ═══════════════════════════════════════════
+              // ═══ LAYER 3 — Content ════════════════
 
-              // ── Back arrow (Figma: left:20, top:84) ──
-              Positioned(
-                left: sx(20),
-                top: sy(84),
-                child: GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Icon(
-                    Icons.arrow_back,
-                    color: Colors.white,
-                    size: sx(28),
+              // ── Back arrow
+              if (Navigator.of(context).canPop())
+                Positioned(
+                  left: sx(20),
+                  top: sy(84),
+                  child: GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Icon(Icons.arrow_back, color: Colors.white, size: sx(28)),
                   ),
                 ),
-              ),
 
-              // ── Logo (Figma: centered, top:76, 164×55) ──
+              // ── Logo
               Positioned(
-                left: 0,
-                right: 0,
-                top: sy(76),
+                left: 0, right: 0, top: sy(76),
                 child: Center(
                   child: Image.asset(
                     'assets/images/logoBaru.png',
-                    width: sx(164),
-                    height: sy(55),
+                    width: sx(164), height: sy(55),
                     fit: BoxFit.contain,
                   ),
                 ),
               ),
 
-              // ── "Masuk" heading (Figma: centered, top:350) ──
+              // ── "Masuk" heading
               Positioned(
-                left: 0,
-                right: 0,
-                top: sy(350),
+                left: 0, right: 0, top: sy(350),
                 child: Text(
                   'Masuk',
                   textAlign: TextAlign.center,
@@ -114,13 +141,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              // ── Subtitle (Figma: centered, top:384) ──
+              // ── Subtitle
               Positioned(
-                left: 0,
-                right: 0,
-                top: sy(384),
+                left: 0, right: 0, top: sy(384),
                 child: Text(
-                  'Lorem ipsumdolor sit amet',
+                  'Masuk untuk melanjutkan perjalananmu',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: const Color(0xFF016178),
@@ -131,24 +156,47 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              // ── Username field (Figma: left:20, top:437) ──
+              // ── Error message
+              if (_errorMessage != null)
+                Positioned(
+                  left: sx(20), right: sx(20), top: sy(420),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: sx(12), vertical: sy(8)),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEBEB),
+                      borderRadius: BorderRadius.circular(sx(8)),
+                      border: Border.all(color: const Color(0xFFEF4444)),
+                    ),
+                    child: Text(
+                      _errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: const Color(0xFFDC2626),
+                        fontSize: sx(11),
+                        fontFamily: 'Poppins',
+                      ),
+                    ),
+                  ),
+                ),
+
+              // ── Email field
               Positioned(
-                left: sx(20),
-                right: sx(20),
-                top: sy(437),
+                left: sx(20), right: sx(20),
+                top: _errorMessage != null ? sy(460) : sy(437),
                 child: _LoginField(
-                  controller: _usernameController,
-                  hint: 'Username/Email',
-                  prefixIcon: Icons.person_outline,
+                  controller: _emailController,
+                  hint: 'Email',
+                  prefixIcon: Icons.email_outlined,
+                  keyboardType: TextInputType.emailAddress,
                   scale: screenW / 402,
                 ),
               ),
 
-              // ── Password field (Figma: left:20, top:496) ──
+              // ── Password field
               Positioned(
-                left: sx(20),
-                right: sx(20),
-                top: sy(496),
+                left: sx(20), right: sx(20),
+                top: _errorMessage != null ? sy(519) : sy(496),
                 child: _LoginField(
                   controller: _passwordController,
                   hint: 'Password',
@@ -169,38 +217,30 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              // ── "Lupa Password?" (Figma: right-aligned, top:555) ──
+              // ── "Lupa Password?"
               Positioned(
-                right: sx(20),
-                top: sy(555),
-                child: Text(
-                  'Lupa Password?',
-                  style: TextStyle(
-                    color: const Color(0xFF016178),
-                    fontSize: sx(12),
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w400,
+                right: sx(20), top: _errorMessage != null ? sy(578) : sy(555),
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()));
+                  },
+                  child: Text(
+                    'Lupa Password?',
+                    style: TextStyle(
+                      color: const Color(0xFF016178),
+                      fontSize: sx(12),
+                      fontFamily: 'Poppins',
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
                 ),
               ),
 
-              // ── Tombol Masuk — gradient (Figma: left:20, top:597) ──
+              // ── Tombol Masuk
               Positioned(
-                left: sx(20),
-                right: sx(20),
-                top: sy(597),
+                left: sx(20), right: sx(20), top: _errorMessage != null ? sy(620) : sy(597),
                 child: GestureDetector(
-                  onTap: () {
-                    final username =
-                        _usernameController.text.trim().toLowerCase();
-                    final destination =
-                        username == 'admin'
-                            ? const MentorDashboardScreen()
-                            : const HomeScreen();
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => destination),
-                    );
-                  },
+                  onTap: _isLoading ? null : _handleLogin,
                   child: Container(
                     width: double.infinity,
                     padding: EdgeInsets.symmetric(vertical: sy(12)),
@@ -212,85 +252,30 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       borderRadius: BorderRadius.circular(sx(16)),
                     ),
-                    child: Text(
-                      'Masuk',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: sx(16),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    child: _isLoading
+                        ? Center(
+                            child: SizedBox(
+                              width: sx(20), height: sx(20),
+                              child: const CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            ),
+                          )
+                        : Text(
+                            'Masuk',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: sx(16),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                   ),
                 ),
               ),
 
-              // ── Divider "Atau masuk dengan" (Figma: top:664) ──
-              Positioned(
-                left: sx(20),
-                right: sx(20),
-                top: sy(664),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Divider(
-                        color: const Color(0xFF016178),
-                        thickness: 1,
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: sx(10)),
-                      child: Text(
-                        'Atau masuk dengan',
-                        style: TextStyle(
-                          color: const Color(0xFF016178),
-                          fontSize: sx(12),
-                          fontFamily: 'Poppins',
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Divider(
-                        color: const Color(0xFF016178),
-                        thickness: 1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── Tombol Google (Figma: left:20, top:698) ──
-              Positioned(
-                left: sx(20),
-                right: sx(20),
-                top: sy(698),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {},
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: sy(12)),
-                      side: const BorderSide(
-                          color: Color(0xFF132440), width: 1),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(sx(16)),
-                      ),
-                    ),
-                    icon: _GoogleIcon(size: sx(16)),
-                    label: Text(
-                      'Google',
-                      style: TextStyle(
-                        color: const Color(0xFF132440),
-                        fontSize: sx(12),
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -300,7 +285,7 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 // ═══════════════════════════════════════════════════
-// Reusable Input Field — dark border style
+// Reusable Input Field
 // ═══════════════════════════════════════════════════
 class _LoginField extends StatelessWidget {
   final TextEditingController controller;
@@ -309,6 +294,7 @@ class _LoginField extends StatelessWidget {
   final bool obscureText;
   final Widget? suffixIcon;
   final double scale;
+  final TextInputType? keyboardType;
 
   const _LoginField({
     required this.controller,
@@ -317,6 +303,7 @@ class _LoginField extends StatelessWidget {
     this.obscureText = false,
     this.suffixIcon,
     this.scale = 1.0,
+    this.keyboardType,
   });
 
   @override
@@ -324,6 +311,7 @@ class _LoginField extends StatelessWidget {
     return TextField(
       controller: controller,
       obscureText: obscureText,
+      keyboardType: keyboardType,
       style: TextStyle(
         color: const Color(0xFF132440),
         fontSize: 12 * scale,
@@ -332,81 +320,23 @@ class _LoginField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: TextStyle(
-          color: const Color(0x66016178), // 40% opacity
+          color: const Color(0x66016178),
           fontSize: 12 * scale,
           fontFamily: 'Poppins',
         ),
-        prefixIcon: Icon(
-          prefixIcon,
-          color: const Color(0xFF132440),
-          size: 18 * scale,
-        ),
+        prefixIcon: Icon(prefixIcon, color: const Color(0xFF132440), size: 18 * scale),
         suffixIcon: suffixIcon,
         contentPadding: EdgeInsets.symmetric(
-          horizontal: 16 * scale,
-          vertical: 12 * scale,
-        ),
+          horizontal: 16 * scale, vertical: 12 * scale),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16 * scale),
-          borderSide:
-              const BorderSide(color: Color(0xFF132440), width: 1),
+          borderSide: const BorderSide(color: Color(0xFF132440), width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16 * scale),
-          borderSide:
-              const BorderSide(color: Color(0xFF016178), width: 1.5),
+          borderSide: const BorderSide(color: Color(0xFF016178), width: 1.5),
         ),
       ),
     );
   }
-}
-
-// ═══════════════════════════════════════════════════
-// Google "G" Icon (Custom Painter)
-// ═══════════════════════════════════════════════════
-class _GoogleIcon extends StatelessWidget {
-  final double size;
-  const _GoogleIcon({this.size = 16});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _GooglePainter()),
-    );
-  }
-}
-
-class _GooglePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2;
-
-    const blue = Color(0xFF4285F4);
-    const red = Color(0xFFEA4335);
-    const yellow = Color(0xFFFBBC05);
-    const green = Color(0xFF34A853);
-
-    canvas.drawArc(rect, -1.57, 1.57, true, Paint()..color = blue);
-    canvas.drawArc(rect, 0, 1.57, true, Paint()..color = red);
-    canvas.drawArc(rect, 1.57, 1.57, true, Paint()..color = yellow);
-    canvas.drawArc(rect, 3.14, 1.57, true, Paint()..color = green);
-
-    canvas.drawCircle(center, radius * 0.5, Paint()..color = Colors.white);
-
-    canvas.drawLine(
-      Offset(center.dx, center.dy),
-      Offset(size.width * 0.92, center.dy),
-      Paint()
-        ..color = blue
-        ..strokeWidth = radius * 0.35
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_GooglePainter _) => false;
 }

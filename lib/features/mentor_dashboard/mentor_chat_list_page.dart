@@ -1,37 +1,40 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_bottom_nav_bar.dart';
+import '../../core/services/chat_service.dart';
+import '../../core/models/chat_models.dart';
 import 'mentor_chat_room_page.dart';
 
 /// Mentor Chat List Page — Figma node 320:1370.
 /// Displays a list of students the mentor can chat with.
-/// Reached by tapping the FAB (chat icon) on the mentor dashboard navbar.
-class MentorChatListPage extends StatelessWidget {
+class MentorChatListPage extends StatefulWidget {
   const MentorChatListPage({super.key});
 
+  @override
+  State<MentorChatListPage> createState() => _MentorChatListPageState();
+}
+
+class _MentorChatListPageState extends State<MentorChatListPage> {
   static const Color _navy = Color(0xFF132440);
   static const Color _teal = Color(0xFF016178);
 
-  // Sample chat contacts
-  static const List<Map<String, dynamic>> _contacts = [
-    {
-      'name': 'Arief Adhitya Ramadhan',
-      'message': 'Jadi gini kak, aku lagi bingung...',
-      'time': '12:40',
-      'isOnline': true,
-    },
-    {
-      'name': 'Daffa Ar-Rasyid',
-      'message': 'Baik kak, terima kasih banyak!',
-      'time': '11:20',
-      'isOnline': false,
-    },
-    {
-      'name': 'Rifaldi',
-      'message': 'Kak, boleh tanya tentang esai?',
-      'time': '09:15',
-      'isOnline': false,
-    },
-  ];
+  final _chatService = ChatService();
+  List<ConversationModel> _conversations = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConversations();
+  }
+
+  Future<void> _loadConversations() async {
+    final convos = await _chatService.getConversations();
+    if (!mounted) return;
+    setState(() {
+      _conversations = convos;
+      _isLoading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,13 +88,8 @@ class MentorChatListPage extends StatelessWidget {
 
           // ── Header action icons ──
           Positioned(
-            left: sx(293), top: sy(58),
-            child: Icon(Icons.notifications_outlined,
-                size: sx(24), color: Colors.white),
-          ),
-          Positioned(
             left: sx(325), top: sy(58),
-            child: Icon(Icons.settings_outlined,
+            child: Icon(Icons.notifications_outlined,
                 size: sx(24), color: Colors.white),
           ),
           Positioned(
@@ -129,29 +127,46 @@ class MentorChatListPage extends StatelessWidget {
             left: 0, right: 0,
             top: sy(151),
             bottom: sy(874 - 807),
-            child: ListView.separated(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(horizontal: sx(20)),
-              itemCount: _contacts.length,
-              separatorBuilder: (_, __) => Divider(
-                color: const Color(0xFFEAF2FF),
-                thickness: 1,
-                height: sy(1),
-              ),
-              itemBuilder: (context, index) {
-                final contact = _contacts[index];
-                return _buildChatRow(
-                  context, sx, sy,
-                  contact['name'] as String,
-                  contact['message'] as String,
-                  contact['time'] as String,
-                  contact['isOnline'] as bool,
-                );
-              },
-            ),
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                        color: Color(0xFF016178)))
+                : _conversations.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Belum ada percakapan',
+                          style: TextStyle(
+                            color: const Color(0xFF94A3B8),
+                            fontSize: sx(12),
+                            fontFamily: 'Poppins',
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        physics: const BouncingScrollPhysics(),
+                        padding: EdgeInsets.symmetric(horizontal: sx(20)),
+                        itemCount: _conversations.length,
+                        separatorBuilder: (_, __) => Divider(
+                          color: const Color(0xFFEAF2FF),
+                          thickness: 1,
+                          height: sy(1),
+                        ),
+                        itemBuilder: (context, index) {
+                          final convo = _conversations[index];
+                          // Mentor sees student info in each conversation
+                          final otherUser = convo.student;
+                          return _buildChatRow(
+                            context, sx, sy,
+                            otherUser?.name ?? 'Unknown',
+                            convo.lastMessage,
+                            convo.timeLabel,
+                            convo.id,
+                          );
+                        },
+                      ),
           ),
 
-          // ── Bottom navbar (with FAB active) ──
+          // ── Bottom navbar ──
           AppBottomNavBar(
             activeItem: NavItem.chat,
             onItemTap: (item) {
@@ -172,14 +187,17 @@ class MentorChatListPage extends StatelessWidget {
     String name,
     String message,
     String time,
-    bool isOnline,
+    String conversationId,
   ) {
     return GestureDetector(
       onTap: () {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => MentorChatRoomPage(studentName: name),
+            builder: (_) => MentorChatRoomPage(
+              studentName: name,
+              conversationId: conversationId,
+            ),
           ),
         );
       },
@@ -190,8 +208,7 @@ class MentorChatListPage extends StatelessWidget {
           children: [
             // Avatar
             Container(
-              width: sx(46),
-              height: sx(46),
+              width: sx(46), height: sx(46),
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 image: DecorationImage(
@@ -234,32 +251,15 @@ class MentorChatListPage extends StatelessWidget {
             ),
             SizedBox(width: sx(8)),
 
-            // Time + Online indicator
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  time,
-                  style: TextStyle(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    fontSize: sx(9),
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-                if (isOnline)
-                  Padding(
-                    padding: EdgeInsets.only(top: sy(4)),
-                    child: Container(
-                      width: sx(8),
-                      height: sx(8),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF4CAF50),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-              ],
+            // Time
+            Text(
+              time,
+              style: TextStyle(
+                color: Colors.black.withValues(alpha: 0.35),
+                fontSize: sx(9),
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.w400,
+              ),
             ),
           ],
         ),

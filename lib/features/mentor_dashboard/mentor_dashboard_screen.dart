@@ -2,26 +2,48 @@ import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import '../../widgets/app_bottom_nav_bar.dart';
 import 'peserta_detail_page.dart';
-import 'mentor_chat_list_page.dart';
+import '../chat/mentor_chat_list_page_v2.dart';
 import 'mentor_notifikasi_screen.dart';
 import 'mentor_kelas_page.dart';
 import 'mentor_kalender_page.dart';
+import 'mentor_profile_page.dart';
+import '../../core/services/mentor_service.dart';
+import '../../core/models/mentor_models.dart';
+import '../../core/services/auth_service.dart';
+import '../login/login_screen.dart';
+import '../../core/constants/api_constants.dart';
 
 /// Mentor / Admin Dashboard Screen — Figma node 320:934.
-/// Accessible when login username is "admin".
-class MentorDashboardScreen extends StatelessWidget {
+class MentorDashboardScreen extends StatefulWidget {
   const MentorDashboardScreen({super.key});
 
+  @override
+  State<MentorDashboardScreen> createState() => _MentorDashboardScreenState();
+}
+
+class _MentorDashboardScreenState extends State<MentorDashboardScreen> {
   static const Color _navy = Color(0xFF132440);
   static const Color _teal = Color(0xFF016178);
   static const Color _gold = Color(0xFFF2BC45);
 
-  // ── Sample peserta data ──
-  static const _peserta = [
-    {'name': 'Arief Adhitya Ramadhan', 'paket': 'Beasiswa Unggulan', 'progress': 75},
-    {'name': 'Daffa Ar-Rasyid', 'paket': 'BSI Scholarship Unggulan', 'progress': 50},
-    {'name': 'Rifaldi', 'paket': 'Beasiswa KIP Kuliah', 'progress': 80},
-  ];
+  final _mentorService = MentorService();
+  MentorDashboardModel? _data;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final data = await _mentorService.getDashboard();
+    if (!mounted) return;
+    setState(() {
+      _data = data;
+      _isLoading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +105,7 @@ class MentorDashboardScreen extends StatelessWidget {
 
           // ── Header action icons ──
           Positioned(
-            left: sx(293), top: sy(58),
+            left: sx(325), top: sy(58),
             child: GestureDetector(
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const MentorNotifikasiScreen())),
@@ -91,20 +113,85 @@ class MentorDashboardScreen extends StatelessWidget {
                   size: sx(24), color: Colors.white),
             ),
           ),
-          Positioned(
-            left: sx(325), top: sy(58),
-            child: Icon(Icons.settings_outlined,
-                size: sx(24), color: Colors.white),
-          ),
-          Positioned(
-            left: sx(357), top: sy(58),
-            child: GestureDetector(
-              onTap: () =>
-                  Navigator.of(context).popUntil((r) => r.isFirst),
-              child: Icon(Icons.logout_outlined,
-                  size: sx(25), color: Colors.white),
+
+            Positioned(
+              left: sx(357), top: sy(58),
+              child: GestureDetector(
+                onTap: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => Dialog(
+                      backgroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Container(
+                                width: 32, height: 32,
+                                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFFFEBEE)),
+                                child: const Icon(Icons.logout, size: 18, color: Color(0xFFEF5350)),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(child: Text('Keluar Akun',
+                                  style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF132440)))),
+                            ]),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Apakah kamu yakin ingin keluar dari akun?',
+                              style: TextStyle(fontFamily: 'Poppins', fontSize: 12, color: Colors.black87),
+                            ),
+                            const SizedBox(height: 24),
+                            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                              GestureDetector(
+                                onTap: () => Navigator.pop(ctx, false),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    border: Border.all(color: const Color(0xFF132440)),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Text('Batal', style: TextStyle(color: Color(0xFF132440),
+                                      fontSize: 12, fontFamily: 'Poppins', fontWeight: FontWeight.w500)),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              GestureDetector(
+                                onTap: () => Navigator.pop(ctx, true),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEF5350),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Text('Keluar', style: TextStyle(color: Colors.white, fontSize: 12,
+                                      fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
+                                ),
+                              ),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                  if (confirmed == true) {
+                    await AuthService().logout();
+                    if (!mounted) return;
+                    Navigator.pushAndRemoveUntil(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                      (route) => false,
+                    );
+                  }
+                },
+                child: Icon(Icons.logout_outlined,
+                    size: sx(25), color: Colors.white),
+              ),
             ),
-          ),
 
           // ── Scrollable content (profile card overlaps header) ──
           Positioned(
@@ -141,29 +228,48 @@ class MentorDashboardScreen extends StatelessWidget {
                     SizedBox(height: sy(10)),
 
                     // ═══ PESERTA LIST ═══
-                    ..._peserta.map((p) => Padding(
-                          padding: EdgeInsets.only(bottom: sy(8)),
-                          child: GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => PesertaDetailPage(
-                                    name: p['name'] as String,
-                                    paket: p['paket'] as String,
-                                    progress: p['progress'] as int,
+                    if (_isLoading)
+                      const Center(
+                        child: CircularProgressIndicator(
+                            color: Color(0xFF016178)))
+                    else if (_data == null || _data!.students.isEmpty)
+                      Padding(
+                        padding: EdgeInsets.only(top: sy(8)),
+                        child: Text('Belum ada peserta',
+                            style: TextStyle(
+                              color: const Color(0xFF94A3B8),
+                              fontSize: sx(12),
+                              fontFamily: 'Poppins',
+                            )),
+                      )
+                    else
+                      ..._data!.students.map((p) => Padding(
+                            padding: EdgeInsets.only(bottom: sy(8)),
+                            child: GestureDetector(
+                              onTap: () async {
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PesertaDetailPage(
+                                      name: p.name,
+                                      paket: p.paket,
+                                      progress: p.progress,
+                                      studentId: p.studentId,
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                            child: _buildPesertaCard(
-                              sx, sy,
-                              p['name'] as String,
-                              p['paket'] as String,
-                              p['progress'] as int,
+                                );
+                                // Refresh dashboard when coming back to update the list
+                                if (mounted) _load();
+                              },
+                              child: _buildPesertaCard(
+                                sx, sy,
+                                p.name,
+                                p.paket,
+                                p.progress,
+                                p.profilePicture,
+                              ),
                             ),
-                          ),
-                        )),
+                          )),
 
                     SizedBox(height: sy(30)),
                   ],
@@ -180,7 +286,7 @@ class MentorDashboardScreen extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => const MentorChatListPage()),
+                      builder: (_) => const MentorChatListPageV2()),
                 );
               } else if (item == NavItem.assignment) {
                 Navigator.push(
@@ -194,6 +300,12 @@ class MentorDashboardScreen extends StatelessWidget {
                   MaterialPageRoute(
                       builder: (_) => const MentorKalenderPage()),
                 );
+              } else if (item == NavItem.profile) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const MentorProfilePage()),
+                );
               }
             },
           ),
@@ -202,9 +314,12 @@ class MentorDashboardScreen extends StatelessWidget {
     );
   }
 
-  // ─── Mentor Profile Card (White→LightBlue gradient) ──────
+  // ─── Mentor Profile Card ──────────────────────────────
   Widget _buildProfileCard(
       double Function(double) sx, double Function(double) sy) {
+    final name = _data?.mentorProfile.name ?? 'Mentor NextGen';
+    final rating = _data?.mentorProfile.ratingScore?.toStringAsFixed(1) ?? '—';
+    final passed = _data?.mentorProfile.studentsPassed?.toString() ?? '—';
     return Container(
       width: double.infinity,
       height: sy(80),
@@ -230,11 +345,16 @@ class MentorDashboardScreen extends StatelessWidget {
               height: sx(48),
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                image: DecorationImage(
-                  image: AssetImage('assets/images/avatar_profile.png'),
-                  fit: BoxFit.cover,
-                ),
+                color: Color(0xFFEAF2FF),
               ),
+              clipBehavior: Clip.antiAlias,
+              child: (_data?.mentorProfile.profilePicture != null && _data!.mentorProfile.profilePicture!.isNotEmpty)
+                  ? Image.network(
+                      _data!.mentorProfile.profilePicture!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Image.asset('assets/images/avatar_profile.png', fit: BoxFit.cover),
+                    )
+                  : Image.asset('assets/images/avatar_profile.png', fit: BoxFit.cover),
             ),
             SizedBox(width: sx(8)),
 
@@ -245,7 +365,7 @@ class MentorDashboardScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Julyandre Hikari K.',
+                    name,
                     style: TextStyle(
                       color: Colors.black,
                       fontSize: sx(12),
@@ -266,12 +386,10 @@ class MentorDashboardScreen extends StatelessWidget {
               ),
             ),
 
-            // Stats: Rating | Ongoing | Lulus
-            _statItem(sx, 'Rating', '4.7', showStar: true),
+            // Stats: Rating | Lulus
+            _statItem(sx, 'Rating', rating, showStar: true),
             _vertDivider(sx, sy),
-            _statItem(sx, 'Ongoing', '3'),
-            _vertDivider(sx, sy),
-            _statItem(sx, 'Lulus', '10'),
+            _statItem(sx, 'Lulus', passed),
           ],
         ),
       ),
@@ -330,6 +448,11 @@ class MentorDashboardScreen extends StatelessWidget {
   // ─── Upcoming Activities (2-column) ──────────────────
   Widget _buildUpcomingSection(
       double Function(double) sx, double Function(double) sy) {
+
+    final activities = _data?.upcomingActivities ?? [];
+    final tasks      = activities.where((a) => a.type == 'task').toList();
+    final mentoring  = activities.where((a) => a.type == 'mentoring').toList();
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -348,23 +471,16 @@ class MentorDashboardScreen extends StatelessWidget {
                 ),
               ),
               SizedBox(height: sy(7)),
-              _activityCard(
-                sx, sy,
-                'Draft Esai Diri...',
-                '24 Maret 2026',
-                const Color(0xFFF0FCFF),
-                _teal,
-                Icons.description_outlined,
-              ),
-              SizedBox(height: sy(7)),
-              _activityCard(
-                sx, sy,
-                'Draft Esai Diri...',
-                '24 Maret 2026',
-                const Color(0xFFF0FCFF),
-                _teal,
-                Icons.description_outlined,
-              ),
+              if (_isLoading)
+                const Center(child: CircularProgressIndicator(color: Color(0xFF016178), strokeWidth: 2))
+              else if (tasks.isEmpty)
+                _emptyActivity(sx, sy, 'Belum ada tugas')
+              else
+                ...tasks.take(3).map((t) => Padding(
+                  padding: EdgeInsets.only(bottom: sy(7)),
+                  child: _activityCard(sx, sy, t.title, t.formattedDate,
+                    const Color(0xFFF0FCFF), _teal, Icons.description_outlined),
+                )),
             ],
           ),
         ),
@@ -386,27 +502,41 @@ class MentorDashboardScreen extends StatelessWidget {
                 ),
               ),
               SizedBox(height: sy(7)),
-              _activityCard(
-                sx, sy,
-                'Mentoring #1',
-                '26 Maret 2026',
-                const Color(0xFFFFF8EE),
-                const Color(0xFFE8A317),
-                Icons.people_outline_rounded,
-              ),
-              SizedBox(height: sy(7)),
-              _activityCard(
-                sx, sy,
-                'Mentoring #1',
-                '26 Maret 2026',
-                const Color(0xFFFFF8EE),
-                const Color(0xFFE8A317),
-                Icons.people_outline_rounded,
-              ),
+              if (_isLoading)
+                const Center(child: CircularProgressIndicator(color: Color(0xFFE8A317), strokeWidth: 2))
+              else if (mentoring.isEmpty)
+                _emptyActivity(sx, sy, 'Belum ada sesi')
+              else
+                ...mentoring.take(3).map((m) => Padding(
+                  padding: EdgeInsets.only(bottom: sy(7)),
+                  child: _activityCard(sx, sy, m.title, m.formattedDate,
+                    const Color(0xFFFFF8EE), const Color(0xFFE8A317), Icons.people_outline_rounded),
+                )),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _emptyActivity(double Function(double) sx, double Function(double) sy, String msg) {
+    return Container(
+      width: double.infinity,
+      height: sy(51),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(sx(8)),
+        boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 4, offset: Offset(0, 1))],
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        msg,
+        style: TextStyle(
+          color: const Color(0xFF94A3B8),
+          fontSize: sx(10),
+          fontFamily: 'Poppins',
+        ),
+      ),
     );
   }
 
@@ -486,6 +616,7 @@ class MentorDashboardScreen extends StatelessWidget {
     String name,
     String paket,
     int progress,
+    String? profilePicUrl,
   ) {
     return Container(
       width: double.infinity,
@@ -507,11 +638,23 @@ class MentorDashboardScreen extends StatelessWidget {
             height: sx(40),
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
-              image: DecorationImage(
-                image: AssetImage('assets/images/avatar_profile.png'),
-                fit: BoxFit.cover,
-              ),
+              color: Color(0xFFEAF2FF),
             ),
+            clipBehavior: Clip.antiAlias,
+            child: (profilePicUrl != null && profilePicUrl.isNotEmpty)
+                ? Image.network(
+                    profilePicUrl.startsWith('http')
+                        ? profilePicUrl
+                        : '${ApiConstants.baseUrl.replaceAll('/api/v1', '')}/storage/$profilePicUrl',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Image.asset(
+                        'assets/images/avatar_profile.png',
+                        fit: BoxFit.cover),
+                  )
+                : Image.asset(
+                    'assets/images/avatar_profile.png',
+                    fit: BoxFit.cover,
+                  ),
           ),
           SizedBox(width: sx(8)),
 

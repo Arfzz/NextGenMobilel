@@ -1,12 +1,123 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_bottom_nav_bar.dart';
+import '../../core/services/chat_service.dart';
+import '../../core/models/chat_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// Mentor Chat Screen — matches Figma 402×874 canvas (node 183:1808).
-/// Shows chat interface with Mentor NextGen.
-/// Background: gradient header + flat #EAF2FF (no kotakmainPage).
-/// Navbar: no FAB variant (node 183:1915).
-class MentorChatScreen extends StatelessWidget {
-  const MentorChatScreen({super.key});
+/// Mentor Chat Screen — matches Figma 402×874 (node 183:1808).
+/// Dynamically loads chat messages from API using ChatService.
+/// Requires [targetUserId] — the user to open conversation with.
+class MentorChatScreen extends StatefulWidget {
+  final String? targetUserId;
+  final String? targetName;
+
+  const MentorChatScreen({
+    super.key,
+    this.targetUserId,
+    this.targetName,
+  });
+
+  @override
+  State<MentorChatScreen> createState() => _MentorChatScreenState();
+}
+
+class _MentorChatScreenState extends State<MentorChatScreen> {
+  final _chatService = ChatService();
+  final _controller = TextEditingController();
+  final _scrollController = ScrollController();
+
+  List<MessageModel> _messages = [];
+  bool _isLoading = true;
+  bool _isSending = false;
+  String? _currentUserId;
+  String? _displayName;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _init() async {
+    // Get current user ID from shared_preferences (saved at login)
+    final prefs = await SharedPreferences.getInstance();
+    _currentUserId = prefs.getString('user_id');
+    _displayName = widget.targetName;
+
+    if (widget.targetUserId != null) {
+      await _loadMessages();
+    } else {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadMessages() async {
+    if (widget.targetUserId == null) return;
+
+    final result = await _chatService.getChatRoom(widget.targetUserId!);
+    if (!mounted) return;
+
+    setState(() {
+      if (result != null) {
+        _messages = result['messages'] as List<MessageModel>? ?? [];
+        final conv = result['conversation'] as ConversationModel?;
+        // Infer display name if not passed
+        if (_displayName == null && conv != null) {
+          if (_currentUserId == conv.student?.id) {
+            _displayName = conv.mentor?.name ?? 'Mentor';
+          } else {
+            _displayName = conv.student?.name ?? 'Peserta';
+          }
+        }
+      }
+      _isLoading = false;
+    });
+
+    _scrollToBottom();
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || widget.targetUserId == null || _isSending) return;
+
+    setState(() => _isSending = true);
+    _controller.clear();
+
+    final msg = await _chatService.sendMessage(widget.targetUserId!, text);
+    if (!mounted) return;
+
+    if (msg != null) {
+      setState(() {
+        _messages.add(msg);
+        _isSending = false;
+      });
+      _scrollToBottom();
+    } else {
+      setState(() => _isSending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal mengirim pesan')),
+      );
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +130,7 @@ class MentorChatScreen extends StatelessWidget {
       backgroundColor: const Color(0xFFEAF2FF),
       body: Stack(
         children: [
-          // BACKGROUND — gradient header area (top portion)
+          // ── Gradient header ──
           Positioned(
             left: 0, right: 0, top: 0,
             height: sy(135),
@@ -39,38 +150,29 @@ class MentorChatScreen extends StatelessWidget {
             ),
           ),
 
-          // NEXTGEN logo (left:20, top:58)
+          // ── NEXTGEN logo ──
           Positioned(
             left: sx(20), top: sy(58),
             child: Image.asset(
               'assets/images/logoBaru.png',
-              width: sx(84),
-              height: sy(28.33),
+              width: sx(84), height: sy(28.33),
               fit: BoxFit.contain,
             ),
           ),
 
-          // Header action icons
-          // Notification (left:293, top:58, 24×24)
+          // ── Header icons ──
           Positioned(
-            left: sx(293), top: sy(58),
+            left: sx(325), top: sy(58),
             child: Icon(Icons.notifications_outlined,
                 size: sx(24), color: Colors.white),
           ),
-          // Settings (left:325, top:58, 24×24)
-          Positioned(
-            left: sx(325), top: sy(58),
-            child: Icon(Icons.settings_outlined,
-                size: sx(24), color: Colors.white),
-          ),
-          // Logout (left:357, top:58, 25×25)
           Positioned(
             left: sx(357), top: sy(58),
             child: Icon(Icons.logout_outlined,
                 size: sx(25), color: Colors.white),
           ),
 
-          // Back Button (left:13, top:99, 24×24)
+          // ── Back button ──
           Positioned(
             left: sx(13), top: sy(99),
             child: GestureDetector(
@@ -80,28 +182,22 @@ class MentorChatScreen extends StatelessWidget {
             ),
           ),
 
-          // Mentor Avatar (left:45, top:95, 32×32)
+          // ── Mentor avatar + name ──
           Positioned(
             left: sx(45), top: sy(95),
             child: Container(
-              width: sx(32),
-              height: sx(32),
+              width: sx(32), height: sx(32),
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                image: DecorationImage(
-                  image: AssetImage(
-                      'assets/images/eb46a9db75eb73b7dbb0af2b8a79c63cf0d466f9.png'),
-                  fit: BoxFit.cover,
-                ),
+                color: Color(0xFFEAF2FF),
               ),
+              child: Icon(Icons.person, size: sx(20), color: const Color(0xFF016178)),
             ),
           ),
-
-          // "Mentor NextGen" text (left:85, top:100)
           Positioned(
             left: sx(85), top: sy(100),
             child: Text(
-              'Mentor NextGen',
+              _displayName ?? 'Mentor NextGen',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: sx(14),
@@ -111,113 +207,107 @@ class MentorChatScreen extends StatelessWidget {
             ),
           ),
 
-          // ═══ CHAT BUBBLES ═══
-
-          // Bubble 1 (right): "Halo, Kak. Selamat Siang."
-          // Container: left:200, top:151, w:184, h:26
-          _ChatBubble(
-            left: sx(200), top: sy(151), width: sx(184), height: sy(26),
-            textLeft: sx(208), textTop: sy(151),
-            text: 'Halo, Kak. Selamat Siang.',
-            textLineHeight: 2.40,
-            timeLeft: sx(362), timeTop: sy(163),
-            time: '12:30',
-            sx: sx, sy: sy,
-          ),
-
-          // Bubble 2 (left): "Halo! Ada yang bisa aku bantu?"
-          // Container: left:20, top:193, w:197, h:26
-          _ChatBubble(
-            left: sx(20), top: sy(193), width: sx(197), height: sy(26),
-            textLeft: sx(28), textTop: sy(193),
-            text: 'Halo! Ada yang bisa aku bantu?',
-            textLineHeight: 2.40,
-            timeLeft: sx(193), timeTop: sy(205),
-            time: '12:33',
-            sx: sx, sy: sy,
-          ),
-
-          // Bubble 3 (right): long text
-          // Container: left:104, top:235, w:280, h:84
-          _ChatBubble(
-            left: sx(104), top: sy(235), width: sx(280), height: sy(84),
-            textLeft: sx(112), textTop: sy(240),
-            text:
-                'Jadi gini kak, aku lagi bingung buat isi dari esai buat beasiswa unggulan tuh harus tercantum apa aja, aku takut salah masukin isi esainya, boleh dibantu ga ya kak?',
-            textWidth: sx(252),
-            textLineHeight: 1.60,
-            timeLeft: sx(362), timeTop: sy(305),
-            time: '12:40',
-            sx: sx, sy: sy,
-          ),
-
-          // ═══ BOTTOM INPUT BAR ═══
-
-          // Input pill (left:20, top:753, w:318, h:38)
+          // ── Chat messages area ──
           Positioned(
-            left: sx(20), top: sy(753),
-            child: Container(
-              width: sx(318),
-              height: sy(38),
-              decoration: ShapeDecoration(
-                color: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(sx(24)),
+            left: 0, right: 0,
+            top: sy(138),
+            bottom: sy(80),
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(color: Color(0xFF016178)),
+                  )
+                : _messages.isEmpty
+                    ? Center(
+                        child: Text(
+                          widget.targetUserId == null
+                              ? 'Pilih mentor untuk memulai chat'
+                              : 'Belum ada pesan. Mulai percakapan!',
+                          style: TextStyle(
+                            color: const Color(0xFF016178).withValues(alpha: 0.6),
+                            fontSize: sx(12),
+                            fontFamily: 'Poppins',
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: EdgeInsets.symmetric(
+                            horizontal: sx(16), vertical: sy(12)),
+                        itemCount: _messages.length,
+                        itemBuilder: (context, i) {
+                          final msg = _messages[i];
+                          final isMe = msg.senderId == _currentUserId;
+                          return _buildBubble(sx, sy, msg, isMe);
+                        },
+                      ),
+          ),
+
+          // ── Bottom input bar ──
+          Positioned(
+            left: sx(20), right: sx(20),
+            bottom: sy(90),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: sy(38),
+                    decoration: ShapeDecoration(
+                      color: Colors.white,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(sx(24))),
+                    ),
+                    child: TextField(
+                      controller: _controller,
+                      style: TextStyle(
+                        fontSize: sx(12),
+                        fontFamily: 'Poppins',
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Ketik di sini...',
+                        hintStyle: TextStyle(
+                          color: const Color(0x66016178),
+                          fontSize: sx(12),
+                          fontFamily: 'Poppins',
+                        ),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: sx(16), vertical: sy(10)),
+                      ),
+                      onSubmitted: (_) => _sendMessage(),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
-
-          // "Ketik di sini..." placeholder (left:36, top:763)
-          Positioned(
-            left: sx(36), top: sy(763),
-            child: SizedBox(
-              width: sx(163),
-              height: sy(18),
-              child: Text(
-                'Ketik di sini...',
-                style: TextStyle(
-                  color: const Color(0x66016178),
-                  fontSize: sx(12),
-                  fontFamily: 'Poppins',
-                  fontWeight: FontWeight.w400,
+                SizedBox(width: sx(8)),
+                // Send button
+                GestureDetector(
+                  onTap: _isSending ? null : _sendMessage,
+                  child: Container(
+                    width: sx(38), height: sx(38),
+                    decoration: const ShapeDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment(0.03, -0.06),
+                        end: Alignment(0.95, 1.41),
+                        colors: [Color(0xFF132440), Color(0xFF016178)],
+                      ),
+                      shape: OvalBorder(),
+                    ),
+                    child: Center(
+                      child: _isSending
+                          ? SizedBox(
+                              width: sx(18), height: sx(18),
+                              child: const CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 2),
+                            )
+                          : Icon(Icons.send_rounded,
+                              size: sx(21), color: Colors.white),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
 
-          // Link icon rotated (left:301, top:760, rotate -89.04deg)
-          Positioned(
-            left: sx(301), top: sy(760),
-            child: Transform.rotate(
-              angle: -89.04 * 3.14159265 / 180,
-              child: Icon(Icons.link,
-                  size: sx(24), color: Colors.grey),
-            ),
-          ),
-
-          // Send button — gradient circle (left:344, top:753, 38×38)
-          Positioned(
-            left: sx(344), top: sy(753),
-            child: Container(
-              width: sx(38),
-              height: sx(38),
-              decoration: const ShapeDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment(0.03, -0.06),
-                  end: Alignment(0.95, 1.41),
-                  colors: [Color(0xFF132440), Color(0xFF016178)],
-                ),
-                shape: OvalBorder(),
-              ),
-              child: Center(
-                child: Icon(Icons.send_rounded,
-                    size: sx(21), color: Colors.white),
-              ),
-            ),
-          ),
-
-          // ═══ BOTTOM NAVBAR — no FAB variant (node 183:1915) ═══
+          // ── Bottom navbar ──
           AppBottomNavBar(
             activeItem: NavItem.home,
             showFab: false,
@@ -231,89 +321,61 @@ class MentorChatScreen extends StatelessWidget {
       ),
     );
   }
-}
 
-/// Reusable chat bubble that uses absolute positioning for text and time.
-class _ChatBubble extends StatelessWidget {
-  final double left, top, width, height;
-  final double textLeft, textTop;
-  final String text;
-  final double? textWidth;
-  final double textLineHeight;
-  final double timeLeft, timeTop;
-  final String time;
-  final double Function(double) sx;
-  final double Function(double) sy;
-
-  const _ChatBubble({
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-    required this.textLeft,
-    required this.textTop,
-    required this.text,
-    this.textWidth,
-    required this.textLineHeight,
-    required this.timeLeft,
-    required this.timeTop,
-    required this.time,
-    required this.sx,
-    required this.sy,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned(
-          left: left, top: top,
-          child: Container(
-            width: width,
-            height: height,
-            decoration: ShapeDecoration(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(sx(8))),
-              shadows: const [
-                BoxShadow(
-                  color: Color(0x3F000000),
-                  blurRadius: 2,
-                  offset: Offset(0, 1),
-                )
-              ],
-            ),
+  Widget _buildBubble(
+    double Function(double) sx,
+    double Function(double) sy,
+    MessageModel msg,
+    bool isMe,
+  ) {
+    return Align(
+      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: EdgeInsets.only(bottom: sy(8)),
+        constraints: BoxConstraints(maxWidth: sx(280)),
+        padding: EdgeInsets.symmetric(horizontal: sx(12), vertical: sy(8)),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(sx(8)),
+            topRight: Radius.circular(sx(8)),
+            bottomLeft: isMe ? Radius.circular(sx(8)) : Radius.zero,
+            bottomRight: isMe ? Radius.zero : Radius.circular(sx(8)),
           ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x3F000000),
+              blurRadius: 2,
+              offset: Offset(0, 1),
+            )
+          ],
         ),
-        Positioned(
-          left: textLeft, top: textTop,
-          child: SizedBox(
-            width: textWidth,
-            child: Text(
-              text,
+        child: Column(
+          crossAxisAlignment:
+              isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            Text(
+              msg.content,
               style: TextStyle(
                 color: Colors.black,
                 fontSize: sx(10),
                 fontFamily: 'Poppins',
                 fontWeight: FontWeight.w400,
-                height: textLineHeight,
+                height: 1.6,
               ),
             ),
-          ),
-        ),
-        Positioned(
-          left: timeLeft, top: timeTop,
-          child: Text(
-            time,
-            style: TextStyle(
-              color: Colors.black.withValues(alpha: 0.25),
-              fontSize: sx(6),
-              fontFamily: 'Poppins',
-              fontWeight: FontWeight.w400,
+            SizedBox(height: sy(2)),
+            Text(
+              msg.timeLabel,
+              style: TextStyle(
+                color: Colors.black.withValues(alpha: 0.25),
+                fontSize: sx(6),
+                fontFamily: 'Poppins',
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

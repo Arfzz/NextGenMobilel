@@ -1,17 +1,89 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_bottom_nav_bar.dart';
+import '../../core/services/chat_service.dart';
+import '../../core/models/chat_models.dart';
+import '../../core/storage/token_storage.dart';
 
 /// Mentor Chat Room Page — Figma node 320:1213 ("Chat Detail").
-/// Shows chat conversation between mentor and a specific student.
-/// Header: gradient with back arrow + student avatar + name.
-/// Background: #EAF2FF. Navbar: 4 icons evenly spaced (no FAB).
-class MentorChatRoomPage extends StatelessWidget {
+/// Menampilkan percakapan antara mentor dan seorang peserta.
+class MentorChatRoomPage extends StatefulWidget {
   final String studentName;
+  final String conversationId;
 
-  const MentorChatRoomPage({super.key, required this.studentName});
+  const MentorChatRoomPage({
+    super.key,
+    required this.studentName,
+    required this.conversationId,
+  });
 
+  @override
+  State<MentorChatRoomPage> createState() => _MentorChatRoomPageState();
+}
+
+class _MentorChatRoomPageState extends State<MentorChatRoomPage> {
   static const Color _navy = Color(0xFF132440);
   static const Color _teal = Color(0xFF016178);
+
+  final _chatService = ChatService();
+  final _messageController = TextEditingController();
+  final _scrollController = ScrollController();
+
+  List<MessageModel> _messages = [];
+  bool _isLoading = true;
+  String? _myUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    _myUserId = await TokenStorage.getUserId();
+    await _loadMessages();
+    // Simple polling every 5 seconds
+    if (mounted) {
+      Future.delayed(const Duration(seconds: 5), _poll);
+    }
+  }
+
+  Future<void> _poll() async {
+    if (!mounted) return;
+    await _loadMessages();
+    Future.delayed(const Duration(seconds: 5), _poll);
+  }
+
+  Future<void> _loadMessages() async {
+    final result = await _chatService.getChatRoom(widget.conversationId);
+    if (!mounted) return;
+    setState(() {
+      _messages  = (result?['messages'] as List<MessageModel>?) ?? [];
+      _isLoading = false;
+    });
+    // Auto-scroll to bottom
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(
+            _scrollController.position.maxScrollExtent);
+      }
+    });
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty) return;
+    _messageController.clear();
+
+    await _chatService.sendMessage(widget.conversationId, text);
+    await _loadMessages();
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,21 +121,15 @@ class MentorChatRoomPage extends StatelessWidget {
             left: sx(20), top: sy(55),
             child: Image.asset(
               'assets/images/logoBaru.png',
-              width: sx(84),
-              height: sy(28.33),
+              width: sx(84), height: sy(28.33),
               fit: BoxFit.contain,
             ),
           ),
 
           // ── Header action icons ──
           Positioned(
-            left: sx(293), top: sy(58),
-            child: Icon(Icons.notifications_outlined,
-                size: sx(24), color: Colors.white),
-          ),
-          Positioned(
             left: sx(325), top: sy(58),
-            child: Icon(Icons.settings_outlined,
+            child: Icon(Icons.notifications_outlined,
                 size: sx(24), color: Colors.white),
           ),
           Positioned(
@@ -72,22 +138,19 @@ class MentorChatRoomPage extends StatelessWidget {
                 size: sx(25), color: Colors.white),
           ),
 
-          // ── "← [avatar] Arief Adhitya Ramadhan" header row ──
+          // ── "← [avatar] Name" header row ──
           Positioned(
             left: sx(13), top: sy(105),
             child: Row(
               children: [
-                // Back arrow
                 GestureDetector(
                   onTap: () => Navigator.pop(context),
                   child: Icon(Icons.arrow_back_ios_new,
                       size: sx(18), color: Colors.white),
                 ),
                 SizedBox(width: sx(8)),
-                // Avatar
                 Container(
-                  width: sx(28),
-                  height: sx(28),
+                  width: sx(28), height: sx(28),
                   decoration: const BoxDecoration(
                     shape: BoxShape.circle,
                     image: DecorationImage(
@@ -97,9 +160,8 @@ class MentorChatRoomPage extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: sx(8)),
-                // Student name
                 Text(
-                  studentName,
+                  widget.studentName,
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: sx(12),
@@ -116,44 +178,26 @@ class MentorChatRoomPage extends StatelessWidget {
             left: sx(20), right: sx(20),
             top: sy(145),
             bottom: sy(874 - 770),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(height: sy(8)),
-
-                  // Student message (left)
-                  _ChatBubble(
-                    text: 'Halo, Kak. Selamat Siang.',
-                    time: '12.30',
-                    isMe: false,
-                    sx: sx, sy: sy,
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                        color: Color(0xFF016178)))
+                : ListView.separated(
+                    controller: _scrollController,
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: _messages.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, i) {
+                      final msg = _messages[i];
+                      final isMe = msg.senderId == _myUserId;
+                      return _ChatBubble(
+                        text: msg.content,
+                        time: msg.timeLabel,
+                        isMe: isMe,
+                        sx: sx, sy: sy,
+                      );
+                    },
                   ),
-                  SizedBox(height: sy(10)),
-
-                  // Mentor message (right)
-                  _ChatBubble(
-                    text: 'Halo! Ada yang bisa aku bantu?',
-                    time: '12.33',
-                    isMe: true,
-                    sx: sx, sy: sy,
-                  ),
-                  SizedBox(height: sy(10)),
-
-                  // Long student message (left)
-                  _ChatBubble(
-                    text:
-                        'Jadi gini kak, aku lagi bingung buat isi dari esai buat beasiswa unggulan tuh harus tercantum apa aja, aku takut salah masukin isi esainya, boleh dibantu ga ya kak?',
-                    time: '12.40',
-                    isMe: false,
-                    sx: sx, sy: sy,
-                  ),
-
-                  SizedBox(height: sy(16)),
-                ],
-              ),
-            ),
           ),
 
           // ── Input bar ──
@@ -181,47 +225,54 @@ class MentorChatRoomPage extends StatelessWidget {
                       children: [
                         SizedBox(width: sx(16)),
                         Expanded(
-                          child: Text(
-                            'Ketik di sini...',
+                          child: TextField(
+                            controller: _messageController,
                             style: TextStyle(
-                              color: Colors.black.withValues(alpha: 0.28),
+                              color: const Color(0xFF132440),
                               fontSize: sx(10),
                               fontFamily: 'Poppins',
                             ),
+                            decoration: InputDecoration(
+                              hintText: 'Ketik di sini...',
+                              hintStyle: TextStyle(
+                                color: Colors.black.withValues(alpha: 0.28),
+                                fontSize: sx(10),
+                                fontFamily: 'Poppins',
+                              ),
+                              border: InputBorder.none,
+                            ),
+                            onSubmitted: (_) => _sendMessage(),
                           ),
                         ),
-                        // Attachment icon inside pill
-                        Icon(Icons.attach_file_rounded,
-                            size: sx(18),
-                            color: Colors.black.withValues(alpha: 0.35)),
-                        SizedBox(width: sx(12)),
                       ],
                     ),
                   ),
                 ),
                 SizedBox(width: sx(8)),
-                // Send button (separate circle outside the pill)
-                Container(
-                  width: sx(38),
-                  height: sx(38),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment(0.03, -0.06),
-                      end: Alignment(0.95, 1.41),
-                      colors: [_navy, _teal],
+                // Send button
+                GestureDetector(
+                  onTap: _sendMessage,
+                  child: Container(
+                    width: sx(38), height: sx(38),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment(0.03, -0.06),
+                        end: Alignment(0.95, 1.41),
+                        colors: [_navy, _teal],
+                      ),
                     ),
-                  ),
-                  child: Center(
-                    child: Icon(Icons.send_rounded,
-                        size: sx(18), color: Colors.white),
+                    child: Center(
+                      child: Icon(Icons.send_rounded,
+                          size: sx(18), color: Colors.white),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
 
-          // ── Bottom navbar (no FAB, 4 icons evenly spaced) ──
+          // ── Bottom navbar ──
           AppBottomNavBar(
             activeItem: NavItem.chat,
             showFab: false,
@@ -239,7 +290,7 @@ class MentorChatRoomPage extends StatelessWidget {
 class _ChatBubble extends StatelessWidget {
   final String text;
   final String time;
-  final bool isMe; // true = mentor (right, teal), false = student (left, white)
+  final bool isMe;
   final double Function(double) sx;
   final double Function(double) sy;
 
@@ -251,6 +302,8 @@ class _ChatBubble extends StatelessWidget {
     required this.sy,
   });
 
+  static const Color _teal = Color(0xFF016178);
+
   @override
   Widget build(BuildContext context) {
     return Align(
@@ -259,20 +312,14 @@ class _ChatBubble extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: sx(250)),
         child: Container(
           padding: EdgeInsets.symmetric(
-            horizontal: sx(14),
-            vertical: sy(10),
-          ),
+            horizontal: sx(14), vertical: sy(10)),
           decoration: BoxDecoration(
             color: isMe ? _teal : Colors.white,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(sx(16)),
               topRight: Radius.circular(sx(16)),
-              bottomLeft: isMe
-                  ? Radius.circular(sx(16))
-                  : Radius.circular(sx(4)),
-              bottomRight: isMe
-                  ? Radius.circular(sx(4))
-                  : Radius.circular(sx(16)),
+              bottomLeft: isMe ? Radius.circular(sx(16)) : Radius.circular(sx(4)),
+              bottomRight: isMe ? Radius.circular(sx(4)) : Radius.circular(sx(16)),
             ),
             boxShadow: const [
               BoxShadow(
@@ -313,6 +360,4 @@ class _ChatBubble extends StatelessWidget {
       ),
     );
   }
-
-  static const Color _teal = Color(0xFF016178);
 }

@@ -2,46 +2,37 @@ import 'package:flutter/material.dart';
 import '../notifikasi/notifikasi_screen.dart';
 import '../../widgets/app_bottom_nav_bar.dart';
 import 'detail_paket_page.dart';
+import '../../core/services/student_service.dart';
+import '../../core/models/package_model.dart';
+import '../../core/services/auth_service.dart';
 
 /// Detail Paket page — matches Figma 402×874 canvas (node 178:1504).
-/// Background: backgroundBaru.png (header) + kotakmainPage.png (main).
-/// Scrollable list of package cards with bottom navbar.
-class PaketDetailScreen extends StatelessWidget {
+class PaketDetailScreen extends StatefulWidget {
   const PaketDetailScreen({super.key});
 
-  // Package data
-  static const _packages = [
-    {
-      'title': 'Beasiswa Unggulan',
-      'deadline': 'Ditutup 03 Juni 2026',
-      'price': 'Rp 49.000',
-      'oldPrice': 'Rp 99.000',
-    },
-    {
-      'title': 'Beasiswa YAPI',
-      'deadline': 'Ditutup 01 Agustus 2026',
-      'price': 'Rp 19.000',
-      'oldPrice': 'Rp 49.000',
-    },
-    {
-      'title': 'BSI Scholarship Unggulan',
-      'deadline': 'Ditutup 01 September 2026',
-      'price': 'Rp 39.000',
-      'oldPrice': 'Rp 79.000',
-    },
-    {
-      'title': 'BSI Scholarship Inspirasi',
-      'deadline': 'Ditutup 17 Januari 2027',
-      'price': 'Rp 39.000',
-      'oldPrice': 'Rp 79.000',
-    },
-  ];
+  @override
+  State<PaketDetailScreen> createState() => _PaketDetailScreenState();
+}
 
-  static const _features = [
-    'Akses full dokumen',
-    '1 on 1 Mentoring',
-    'Kalender Beasiswa',
-  ];
+class _PaketDetailScreenState extends State<PaketDetailScreen> {
+  final _studentService = StudentService();
+  List<PackageModel> _packages = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final data = await _studentService.getPackages();
+    if (!mounted) return;
+    setState(() {
+      _packages = data;
+      _isLoading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,42 +53,23 @@ class PaketDetailScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
-            // BACKGROUND — backgroundBaru.png (header)
             Positioned(
-              left: 0, right: 0, top: 0,
-              height: sy(150),
-              child: Image.asset(
-                'assets/images/backgroundBaru.png',
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-              ),
+              left: 0, right: 0, top: 0, height: sy(150),
+              child: Image.asset('assets/images/backgroundBaru.png',
+                  fit: BoxFit.cover, alignment: Alignment.topCenter),
             ),
-
-            // BACKGROUND — kotakmainPage.png (left:0, top:99, w:402, h:801)
             Positioned(
-              left: 0, right: 0,
-              top: sy(99),
-              height: sy(801),
-              child: Image.asset(
-                'assets/images/kotakmainPage.png',
-                fit: BoxFit.fill,
-              ),
+              left: 0, right: 0, top: sy(99), height: sy(801),
+              child: Image.asset('assets/images/kotakmainPage.png',
+                  fit: BoxFit.fill),
             ),
-
-            // NEXTGEN logo (matches home_page.dart)
             Positioned(
               left: sx(20), top: sy(58),
-              child: Image.asset(
-                'assets/images/logoBaru.png',
-                width: sx(84),
-                height: sy(28.33),
-                fit: BoxFit.contain,
-              ),
+              child: Image.asset('assets/images/logoBaru.png',
+                  width: sx(84), height: sy(28.33), fit: BoxFit.contain),
             ),
-
-            // Header action icons
             Positioned(
-              left: sx(293), top: sy(58),
+              left: sx(325), top: sy(58),
               child: GestureDetector(
                 onTap: () => Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const NotifikasiScreen())),
@@ -106,17 +78,79 @@ class PaketDetailScreen extends StatelessWidget {
               ),
             ),
             Positioned(
-              left: sx(325), top: sy(58),
-              child: Icon(Icons.settings_outlined,
-                  size: sx(24), color: Colors.white),
-            ),
-            Positioned(
               left: sx(357), top: sy(58),
-              child: Icon(Icons.logout_outlined,
-                  size: sx(25), color: Colors.white),
+              child: GestureDetector(
+                onTap: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => Dialog(
+                      backgroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Container(
+                                width: 32, height: 32,
+                                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFFFEBEE)),
+                                child: const Icon(Icons.logout, size: 18, color: Color(0xFFEF5350)),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(child: Text('Keluar Akun',
+                                  style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF132440)))),
+                            ]),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Apakah kamu yakin ingin keluar dari akun?',
+                              style: TextStyle(fontFamily: 'Poppins', fontSize: 12, color: Colors.black87),
+                            ),
+                            const SizedBox(height: 24),
+                            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                              GestureDetector(
+                                onTap: () => Navigator.pop(ctx, false),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    border: Border.all(color: const Color(0xFF132440)),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Text('Batal', style: TextStyle(color: Color(0xFF132440),
+                                      fontSize: 12, fontFamily: 'Poppins', fontWeight: FontWeight.w500)),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              GestureDetector(
+                                onTap: () => Navigator.pop(ctx, true),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEF5350),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Text('Keluar', style: TextStyle(color: Colors.white, fontSize: 12,
+                                      fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
+                                ),
+                              ),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                  if (confirmed == true) {
+                    await AuthService().logout();
+                    if (!mounted) return;
+                    Navigator.popUntil(context, (route) => route.isFirst);
+                  }
+                },
+                child: Icon(Icons.logout_outlined,
+                    size: sx(25), color: Colors.white),
+              ),
             ),
-
-            // Back arrow (left:13, top:111, 24×24)
             Positioned(
               left: sx(13), top: sy(111),
               child: GestureDetector(
@@ -125,67 +159,128 @@ class PaketDetailScreen extends StatelessWidget {
                     size: sx(24), color: const Color(0xFF132440)),
               ),
             ),
-
-            // "Paket" title (left:40, top:111)
             Positioned(
               left: sx(40), top: sy(111),
-              child: Text(
-                'Paket',
-                style: TextStyle(
-                  color: const Color(0xFF132440),
-                  fontSize: sx(16),
-                  fontFamily: 'Poppins',
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: Text('Paket',
+                  style: TextStyle(
+                    color: const Color(0xFF132440),
+                    fontSize: sx(16),
+                    fontFamily: 'Poppins',
+                    fontWeight: FontWeight.w600,
+                  )),
             ),
 
-            // Scrollable card area (from top:151 to just above navbar)
+            // ── Package list ──
             Positioned(
               left: 0, right: 0,
-              top: sy(143),
-              bottom: sy(874 - 807), // stop at navbar top
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: sy(40)),
-                  child: Column(
-                    children: List.generate(_packages.length, (i) {
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          top: i == 0 ? sy(8) : sy(12),
-                        ),
-                        child: GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => DetailPaketPage(
-                                  title: _packages[i]['title']!,
-                                  deadline: _packages[i]['deadline']!,
-                                  price: _packages[i]['price']!,
-                                  oldPrice: _packages[i]['oldPrice']!,
-                                  features: _features,
+              top: sy(143), bottom: sy(874 - 807),
+              child: _isLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                          color: Color(0xFF016178)))
+                  : SingleChildScrollView(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: sy(40)),
+                        child: Column(
+                          children: List.generate(_packages.length, (i) {
+                            final pkg = _packages[i];
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                  top: i == 0 ? sy(8) : sy(12)),
+                              child: GestureDetector(
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => DetailPaketPage(
+                                      packageId: pkg.id,
+                                      title: pkg.title,
+                                      deadline: pkg.deadlineFormatted,
+                                      price: pkg.priceFormatted,
+                                      features: pkg.features,
+                                    ),
+                                  ),
+                                ),
+                                child: _PaketCard(
+                                  sx: sx, sy: sy,
+                                  title: pkg.title,
+                                  deadline: pkg.deadlineFormatted,
+                                  price: pkg.priceFormatted,
+                                  features: pkg.features,
+                                  onBeli: () async {
+                                    final authService = AuthService();
+                                    final user = await authService.getCurrentUser();
+                                    if (user != null && user.beasiswaDiampu.isNotEmpty) {
+                                      if (!mounted) return;
+                                      showDialog(
+                                        context: context,
+                                        builder: (ctx) => Dialog(
+                                          backgroundColor: Colors.white,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(20),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Row(children: [
+                                                  Container(
+                                                    width: 32, height: 32,
+                                                    decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFFFF3E0)),
+                                                    child: const Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xFFF57C00)),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  const Expanded(child: Text('Tidak Dapat Membeli',
+                                                      style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF132440)))),
+                                                ]),
+                                                const SizedBox(height: 12),
+                                                const Text(
+                                                  'Kamu tidak dapat membeli paket beasiswa lain saat sedang aktif mengampu beasiswa. Silakan selesaikan program beasiswa saat ini terlebih dahulu.',
+                                                  style: TextStyle(fontFamily: 'Poppins', fontSize: 12, color: Colors.black87),
+                                                ),
+                                                const SizedBox(height: 24),
+                                                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                                                  GestureDetector(
+                                                    onTap: () => Navigator.pop(ctx),
+                                                    child: Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFF016178),
+                                                        borderRadius: BorderRadius.circular(16),
+                                                      ),
+                                                      child: const Text('Mengerti', style: TextStyle(color: Colors.white,
+                                                          fontSize: 12, fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
+                                                    ),
+                                                  ),
+                                                ]),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    if (!mounted) return;
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => DetailPaketPage(
+                                          packageId: pkg.id,
+                                          title: pkg.title,
+                                          deadline: pkg.deadlineFormatted,
+                                          price: pkg.priceFormatted,
+                                          features: pkg.features,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             );
-                          },
-                          child: _PaketCard(
-                            sx: sx, sy: sy,
-                            title: _packages[i]['title']!,
-                            deadline: _packages[i]['deadline']!,
-                            price: _packages[i]['price']!,
-                            oldPrice: _packages[i]['oldPrice']!,
-                            features: _features,
-                          ),
+                          }),
                         ),
-                      );
-                    }),
-                  ),
-                ),
-              ),
+                      ),
+                    ),
             ),
-
-            // ═══ SHARED BOTTOM NAVBAR ═══
             AppBottomNavBar(
               activeItem: NavItem.home,
               onItemTap: (item) {
@@ -208,8 +303,8 @@ class _PaketCard extends StatelessWidget {
   final String title;
   final String deadline;
   final String price;
-  final String oldPrice;
   final List<String> features;
+  final VoidCallback? onBeli;
 
   const _PaketCard({
     required this.sx,
@@ -217,8 +312,8 @@ class _PaketCard extends StatelessWidget {
     required this.title,
     required this.deadline,
     required this.price,
-    required this.oldPrice,
     required this.features,
+    this.onBeli,
   });
 
   @override
@@ -300,22 +395,6 @@ class _PaketCard extends StatelessWidget {
             ),
           ),
 
-          // Old price (right-aligned, top:37)
-          Positioned(
-            right: sx(16), top: sy(37),
-            child: Text(
-              oldPrice,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                color: Colors.black.withValues(alpha: 0.25),
-                fontSize: sx(10),
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.w500,
-                decoration: TextDecoration.lineThrough,
-              ),
-            ),
-          ),
-
           // Feature rows — each at 27px apart starting from top:65
           ...List.generate(features.length, (i) {
             final featureTop = sy(65 + (i * 27));
@@ -360,7 +439,7 @@ class _PaketCard extends StatelessWidget {
           Positioned(
             right: sx(16), top: sy(120),
             child: GestureDetector(
-              onTap: () {},
+              onTap: onBeli,
               child: Container(
                 padding: EdgeInsets.symmetric(
                     horizontal: sx(16), vertical: sx(2)),

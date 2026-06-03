@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../home/home_screen.dart';
+import '../mentor_dashboard/mentor_dashboard_screen.dart';
+import '../../core/services/auth_service.dart';
 
 /// Figma canvas: 402 x 874
 /// Halaman Daftar — revised design: dark navy colors, gradient button.
@@ -11,20 +13,69 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _usernameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
+  final _nameCtrl     = TextEditingController();
+  final _emailCtrl    = TextEditingController();
   final _passwordCtrl = TextEditingController();
-  final _confirmCtrl = TextEditingController();
-  bool _obscurePass = true;
+  final _confirmCtrl  = TextEditingController();
+  bool _obscurePass    = true;
   bool _obscureConfirm = true;
+  bool _isLoading      = false;
+  String? _errorMessage;
+
+  final _authService = AuthService();
 
   @override
   void dispose() {
-    _usernameCtrl.dispose();
+    _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleRegister() async {
+    final name     = _nameCtrl.text.trim();
+    final email    = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+    final confirm  = _confirmCtrl.text;
+
+    if (name.isEmpty || email.isEmpty || password.isEmpty || confirm.isEmpty) {
+      setState(() => _errorMessage = 'Semua field wajib diisi.');
+      return;
+    }
+    if (password != confirm) {
+      setState(() => _errorMessage = 'Password tidak cocok.');
+      return;
+    }
+
+    setState(() {
+      _isLoading    = true;
+      _errorMessage = null;
+    });
+
+    final result = await _authService.register(
+      name: name,
+      email: email,
+      password: password,
+      passwordConfirmation: confirm,
+    );
+
+    if (!mounted) return;
+
+    if (result.success) {
+      final role = result.user?.role ?? 'student';
+      final destination = (role == 'mentor' || role == 'admin')
+          ? const MentorDashboardScreen()
+          : const HomeScreen();
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => destination),
+      );
+    } else {
+      setState(() {
+        _isLoading    = false;
+        _errorMessage = result.error ?? 'Registrasi gagal.';
+      });
+    }
   }
 
   @override
@@ -135,14 +186,37 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
 
-              // ── Username field (Figma: left:20, top:347) ──
+              // ── Error message (jika ada) ──
+              if (_errorMessage != null)
+                Positioned(
+                  left: sx(20), right: sx(20), top: sy(330),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: sx(12), vertical: sy(8)),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEBEB),
+                      borderRadius: BorderRadius.circular(sx(8)),
+                      border: Border.all(color: const Color(0xFFEF4444)),
+                    ),
+                    child: Text(
+                      _errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: const Color(0xFFDC2626),
+                        fontSize: sx(11),
+                        fontFamily: 'Poppins',
+                      ),
+                    ),
+                  ),
+                ),
+
+              // ── Nama Lengkap field (Figma: left:20, top:347) ──
               Positioned(
                 left: sx(20),
                 right: sx(20),
                 top: sy(347),
                 child: _RegisterField(
-                  controller: _usernameCtrl,
-                  hint: 'Masukkan Username',
+                  controller: _nameCtrl,
+                  hint: 'Masukkan Nama Lengkap',
                   prefixIcon: Icons.person_outline,
                   scale: screenW / 402,
                 ),
@@ -216,11 +290,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 right: sx(19),
                 top: sy(591),
                 child: GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const HomeScreen()),
-                    );
-                  },
+                  onTap: _isLoading ? null : _handleRegister,
                   child: Container(
                     width: double.infinity,
                     padding: EdgeInsets.symmetric(vertical: sy(12)),
@@ -232,85 +302,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       borderRadius: BorderRadius.circular(sx(16)),
                     ),
-                    child: Text(
-                      'Daftar',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: sx(16),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    child: _isLoading
+                        ? Center(
+                            child: SizedBox(
+                              width: sx(20), height: sx(20),
+                              child: const CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            ),
+                          )
+                        : Text(
+                            'Daftar',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: sx(16),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                   ),
                 ),
               ),
 
-              // ── Divider "Atau daftar dengan" (Figma: top:664) ──
-              Positioned(
-                left: sx(20),
-                right: sx(20),
-                top: sy(664),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Divider(
-                        color: const Color(0xFF016178),
-                        thickness: 1,
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: sx(10)),
-                      child: Text(
-                        'Atau daftar dengan',
-                        style: TextStyle(
-                          color: const Color(0xFF016178),
-                          fontSize: sx(12),
-                          fontFamily: 'Poppins',
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Divider(
-                        color: const Color(0xFF016178),
-                        thickness: 1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── Tombol Google (Figma: left:20, top:698) ──
-              Positioned(
-                left: sx(20),
-                right: sx(20),
-                top: sy(698),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {},
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: sy(12)),
-                      side: const BorderSide(
-                          color: Color(0xFF132440), width: 1),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(sx(16)),
-                      ),
-                    ),
-                    icon: _GoogleIcon(size: sx(16)),
-                    label: Text(
-                      'Google',
-                      style: TextStyle(
-                        color: const Color(0xFF132440),
-                        fontSize: sx(12),
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -379,54 +394,4 @@ class _RegisterField extends StatelessWidget {
       ),
     );
   }
-}
-
-// ═══════════════════════════════════════════════════
-// Google "G" Icon (Custom Painter)
-// ═══════════════════════════════════════════════════
-class _GoogleIcon extends StatelessWidget {
-  final double size;
-  const _GoogleIcon({this.size = 16});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _GooglePainter()),
-    );
-  }
-}
-
-class _GooglePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2;
-
-    const blue = Color(0xFF4285F4);
-    const red = Color(0xFFEA4335);
-    const yellow = Color(0xFFFBBC05);
-    const green = Color(0xFF34A853);
-
-    canvas.drawArc(rect, -1.57, 1.57, true, Paint()..color = blue);
-    canvas.drawArc(rect, 0, 1.57, true, Paint()..color = red);
-    canvas.drawArc(rect, 1.57, 1.57, true, Paint()..color = yellow);
-    canvas.drawArc(rect, 3.14, 1.57, true, Paint()..color = green);
-
-    canvas.drawCircle(center, radius * 0.5, Paint()..color = Colors.white);
-
-    canvas.drawLine(
-      Offset(center.dx, center.dy),
-      Offset(size.width * 0.92, center.dy),
-      Paint()
-        ..color = blue
-        ..strokeWidth = radius * 0.35
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_GooglePainter _) => false;
 }

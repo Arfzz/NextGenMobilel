@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_bottom_nav_bar.dart';
 import 'mentor_detail_peserta_page.dart';
+import '../../core/services/mentor_service.dart';
 
 /// Detail Tugas (Mentor) Page — Figma node 390:2189.
 /// Shows task info + student submissions filtered by status:
@@ -8,11 +9,13 @@ import 'mentor_detail_peserta_page.dart';
 class MentorDetailTugasPage extends StatefulWidget {
   final String taskTitle;
   final String taskDate;
+  final String taskId;
 
   const MentorDetailTugasPage({
     super.key,
     required this.taskTitle,
     required this.taskDate,
+    this.taskId = '',
   });
 
   @override
@@ -27,35 +30,50 @@ class _MentorDetailTugasPageState extends State<MentorDetailTugasPage> {
   // Active filter: 0=Selesai, 1=Belum Dikoreksi, 2=Belum Selesai
   int _activeFilter = 0;
 
-  // ── Sample student submission data ──
-  static const List<Map<String, String>> _selesaiStudents = [
-    {
-      'name': 'Arief Adhitya Ramadhan',
-      'university': 'IPB University',
-    },
-    {
-      'name': 'Daffa Ar-Rasyid',
-      'university': 'Universitas Indonesia',
-    },
-  ];
+  // Data dari API
+  List<Map<String, dynamic>> _allSubmissions = [];
+  bool _isLoading = true;
 
-  static const List<Map<String, String>> _belumDikoreksiStudents = [
-    {
-      'name': 'Rifaldi',
-      'university': 'IPB University',
-    },
-  ];
+  final _mentorService = MentorService();
 
-  static const List<Map<String, String>> _belumSelesaiStudents = [
-    {
-      'name': 'Siti Rahmawati',
-      'university': 'Universitas Gadjah Mada',
-    },
-    {
-      'name': 'Dewi Anggraini',
-      'university': 'Universitas Brawijaya',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _fetchSubmissions();
+  }
+
+  Future<void> _fetchSubmissions() async {
+    if (widget.taskId.isEmpty) {
+      setState(() => _isLoading = false);
+      return;
+    }
+    final data = await _mentorService.getTaskSubmissions(widget.taskId);
+    if (!mounted) return;
+    setState(() {
+      _allSubmissions = data;
+      _isLoading = false;
+    });
+  }
+
+  /// Filter submissions berdasarkan status aktif
+  List<Map<String, dynamic>> get _filteredSubmissions {
+    switch (_activeFilter) {
+      case 0: // Selesai (graded)
+        return _allSubmissions
+            .where((s) => s['status'] == 'graded')
+            .toList();
+      case 1: // Belum Dikoreksi (submitted tapi belum graded)
+        return _allSubmissions
+            .where((s) => s['status'] == 'submitted')
+            .toList();
+      case 2: // Belum Selesai (pending)
+        return _allSubmissions
+            .where((s) => s['status'] == 'pending' || s['status'] == null)
+            .toList();
+      default:
+        return _allSubmissions;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,13 +127,8 @@ class _MentorDetailTugasPageState extends State<MentorDetailTugasPage> {
 
           // ── Header action icons ──
           Positioned(
-            left: sx(293), top: sy(58),
-            child: Icon(Icons.notifications_outlined,
-                size: sx(24), color: Colors.white),
-          ),
-          Positioned(
             left: sx(325), top: sy(58),
-            child: Icon(Icons.settings_outlined,
+            child: Icon(Icons.notifications_outlined,
                 size: sx(24), color: Colors.white),
           ),
           Positioned(
@@ -293,19 +306,13 @@ class _MentorDetailTugasPageState extends State<MentorDetailTugasPage> {
   // ─── Student List (based on active filter) ────────────
   Widget _buildStudentList(
       double Function(double) sx, double Function(double) sy) {
-    late List<Map<String, String>> students;
-
-    switch (_activeFilter) {
-      case 0:
-        students = _selesaiStudents;
-        break;
-      case 1:
-        students = _belumDikoreksiStudents;
-        break;
-      case 2:
-        students = _belumSelesaiStudents;
-        break;
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF016178)),
+      );
     }
+
+    final students = _filteredSubmissions;
 
     if (students.isEmpty) {
       return Padding(
@@ -333,16 +340,21 @@ class _MentorDetailTugasPageState extends State<MentorDetailTugasPage> {
                       context,
                       MaterialPageRoute(
                         builder: (_) => MentorDetailPesertaPage(
-                          studentName: s['name']!,
-                          university: s['university']!,
+                          studentName: s['name']?.toString() ?? '',
+                          university:  s['university']?.toString() ?? '-',
+                          submissionId: s['id']?.toString() ?? '',
+                          fileUrl: s['file_url']?.toString(),
+                          existingFeedback: s['feedback']?.toString(),
+                          existingScore: s['score'] as int?,
+                          isCompleted: s['is_completed'] as bool? ?? false,
                         ),
                       ),
                     );
                   },
                   child: _buildStudentCard(
                     sx, sy,
-                    s['name']!,
-                    s['university']!,
+                    s['name']?.toString() ?? '',
+                    s['university']?.toString() ?? '',
                   ),
                 ),
               ))

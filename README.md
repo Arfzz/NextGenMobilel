@@ -963,4 +963,4 @@ import '../paket/detail_paket_page.dart';
 
 ---
 
-*Dokumentasi ini dibuat secara otomatis berdasarkan analisis kode dan akan diperbarui seiring perkembangan proyek. Jika ada yang tidak akurat, silakan ajukan PR atau hubungi Tech Lead.*
+*Dokumentasi ini dibuat secara otomatis berdasarkan analisis kode dan akan diperbarui seiring perkembangan proyek. Jika ada yang tidak akurat, silakan hubungi Arief.*

@@ -1,12 +1,131 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../paket/paket_detail_screen.dart';
 import '../paket/detail_paket_page.dart';
 import '../mentor/mentor_chat_screen.dart';
 import '../notifikasi/notifikasi_screen.dart';
+import '../../core/services/student_service.dart';
+import '../../core/models/home_models.dart';
+import '../../core/models/package_model.dart';
+import '../../core/constants/api_constants.dart';
+import '../../core/storage/token_storage.dart';
+import '../../core/services/auth_service.dart';
+import '../../core/services/notification_service.dart';
+import '../login/login_screen.dart';
 
 /// Home tab content — matches Figma node 166:794 (402×874 canvas).
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final _studentService = StudentService();
+  final _notifService   = NotificationService();
+  HomeDashboardModel? _data;
+  List<ArticleModel> _articles = [];
+  List<PackageModel> _packages = [];
+  List<HomeMentorModel> _mentors = [];
+  bool _isLoading = true;
+  int _unreadNotif = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final futures = await Future.wait([
+      _studentService.getHomeDashboard(),
+      _studentService.getArticles(),
+      _studentService.getPackages(),
+      _studentService.getMentors(),
+      _notifService.getNotifications(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _data     = futures[0] as HomeDashboardModel?;
+      _articles = futures[1] as List<ArticleModel>;
+      _packages = futures[2] as List<PackageModel>;
+      _mentors  = futures[3] as List<HomeMentorModel>;
+      final notifs = futures[4] as List<NotificationModel>;
+      _unreadNotif = notifs.where((n) => !n.isRead).length;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _handleLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Container(
+                  width: 32, height: 32,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFFFEBEE)),
+                  child: const Icon(Icons.logout, size: 18, color: Color(0xFFEF5350)),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(child: Text('Keluar Akun',
+                    style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF132440)))),
+              ]),
+              const SizedBox(height: 12),
+              const Text(
+                'Apakah kamu yakin ingin keluar dari akun?',
+                style: TextStyle(fontFamily: 'Poppins', fontSize: 12, color: Colors.black87),
+              ),
+              const SizedBox(height: 24),
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                GestureDetector(
+                  onTap: () => Navigator.pop(ctx, false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: const Color(0xFF132440)),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Text('Batal', style: TextStyle(color: Color(0xFF132440),
+                        fontSize: 12, fontFamily: 'Poppins', fontWeight: FontWeight.w500)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                GestureDetector(
+                  onTap: () => Navigator.pop(ctx, true),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF5350),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Text('Keluar', style: TextStyle(color: Colors.white, fontSize: 12,
+                        fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await AuthService().logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -15,9 +134,15 @@ class HomePage extends StatelessWidget {
     double sx(double v) => v / 402 * screenW;
     double sy(double v) => v / 874 * screenH;
 
-    return SizedBox.expand(
-      child: Stack(
-        children: [
+    return RefreshIndicator(
+      onRefresh: _load,
+      color: const Color(0xFF016178),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: SizedBox(
+          height: screenH,
+          child: Stack(
+            children: [
           // ── BACKGROUND — gradient header ──
           Positioned(
             left: 0,
@@ -57,26 +182,40 @@ class HomePage extends StatelessWidget {
 
           // ── Action icons (top right, y:58) ──
           Positioned(
-            left: sx(293),
+            left: sx(325),
             top: sy(58),
             child: GestureDetector(
               onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const NotifikasiScreen())),
-              child: Icon(Icons.notifications_outlined,
-                  size: sx(24), color: Colors.white),
+                  MaterialPageRoute(builder: (_) => const NotifikasiScreen()))
+                  .then((_) => _load()),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(Icons.notifications_outlined, size: sx(24), color: Colors.white),
+                  if (_unreadNotif > 0)
+                    Positioned(
+                      right: -2, top: -2,
+                      child: Container(
+                        width: sx(8), height: sx(8),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEF5350),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-          Positioned(
-            left: sx(325),
-            top: sy(58),
-            child: Icon(Icons.settings_outlined,
-                size: sx(24), color: Colors.white),
-          ),
+
           Positioned(
             left: sx(357),
             top: sy(58),
-            child: Icon(Icons.logout,
-                size: sx(25), color: Colors.white),
+            child: GestureDetector(
+              onTap: _handleLogout,
+              child: Icon(Icons.logout,
+                  size: sx(25), color: Colors.white),
+            ),
           ),
 
           // ── PROFILE CARD ──
@@ -114,17 +253,38 @@ class HomePage extends StatelessWidget {
             right: 0,
             top: sy(359),
             height: sy(138),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: sx(20)),
-              children: [
-                _buildArticleImageCard(sx, sy,
-                    'assets/images/artikel2.png'),
-                SizedBox(width: sx(12)),
-                _buildArticleImageCard(sx, sy,
-                    'assets/images/artikel1.png'),
-              ],
-            ),
+            child: _isLoading 
+                ? const Center(child: CircularProgressIndicator(color: Color(0xFF016178)))
+                : _articles.isNotEmpty
+                    ? ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(horizontal: sx(20)),
+                        itemCount: _articles.length,
+                        separatorBuilder: (_, __) => SizedBox(width: sx(12)),
+                        itemBuilder: (context, i) {
+                          final art = _articles[i];
+                          return GestureDetector(
+                            onTap: () async {
+                              if (art.url != null && art.url!.isNotEmpty) {
+                                final uri = Uri.tryParse(art.url!);
+                                if (uri != null) {
+                                  try {
+                                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                  } catch (e) {
+                                    debugPrint('Could not launch ${art.url}: $e');
+                                    // Optionally show a snackbar here
+                                  }
+                                }
+                              }
+                            },
+                            child: _buildArticleImageCard(sx, sy, art),
+                          );
+                        },
+                      )
+                    : Padding(
+                        padding: EdgeInsets.symmetric(horizontal: sx(20)),
+                        child: Text('Belum ada artikel', style: TextStyle(color: Colors.black.withValues(alpha: 0.50), fontSize: sx(12), fontFamily: 'Poppins')),
+                      ),
           ),
 
           // ── PAKET label ──
@@ -179,50 +339,34 @@ class HomePage extends StatelessWidget {
             right: 0,
             top: sy(547),
             height: sy(51),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: sx(20)),
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const DetailPaketPage(
-                        title: 'Beasiswa Unggulan',
-                        deadline: 'Ditutup 03 Juni 2026',
-                        price: 'Rp 49.000',
-                        oldPrice: 'Rp 99.000',
-                        features: ['Akses full dokumen', '1 on 1 Mentoring', 'Kalender Beasiswa'],
-                      ))),
-                  child: _buildPaketCard(sx, sy,
-                      'Beasiswa Unggulan', '03 Juni 2026'),
-                ),
-                SizedBox(width: sx(8)),
-                GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const DetailPaketPage(
-                        title: 'Beasiswa YAPI',
-                        deadline: 'Ditutup 01 Agustus 2026',
-                        price: 'Rp 19.000',
-                        oldPrice: 'Rp 49.000',
-                        features: ['Akses full dokumen', '1 on 1 Mentoring', 'Kalender Beasiswa'],
-                      ))),
-                  child: _buildPaketCard(sx, sy,
-                      'Beasiswa YAPI', '01 Agustus 2026'),
-                ),
-                SizedBox(width: sx(8)),
-                GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const DetailPaketPage(
-                        title: 'Beasiswa YAPI',
-                        deadline: 'Ditutup 01 Agustus 2026',
-                        price: 'Rp 19.000',
-                        oldPrice: 'Rp 49.000',
-                        features: ['Akses full dokumen', '1 on 1 Mentoring', 'Kalender Beasiswa'],
-                      ))),
-                  child: _buildPaketCard(sx, sy,
-                      'Beasiswa YAPI', '01 Agustus 2026'),
-                ),
-              ],
-            ),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: Color(0xFF016178)))
+                : _packages.isNotEmpty
+                    ? ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(horizontal: sx(20)),
+                        itemCount: _packages.length,
+                        separatorBuilder: (_, __) => SizedBox(width: sx(8)),
+                        itemBuilder: (context, i) {
+                          final pkg = _packages[i];
+                          
+                          return GestureDetector(
+                            onTap: () => Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => DetailPaketPage(
+                                  packageId: pkg.id,
+                                  title: pkg.title,
+                                  deadline: pkg.deadlineFormatted,
+                                  price: pkg.priceFormatted,
+                                  features: pkg.features,
+                                ))),
+                            child: _buildPaketCard(sx, sy, pkg.title, pkg.deadlineFormatted),
+                          );
+                        },
+                      )
+                    : Padding(
+                        padding: EdgeInsets.symmetric(horizontal: sx(20)),
+                        child: Text('Belum ada paket', style: TextStyle(color: Colors.black.withValues(alpha: 0.50), fontSize: sx(12), fontFamily: 'Poppins')),
+                      ),
           ),
 
           // ── MENTOR NEXTGEN label ──
@@ -250,41 +394,73 @@ class HomePage extends StatelessWidget {
             right: 0,
             top: sy(648),
             height: sy(131),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: sx(20)),
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const MentorChatScreen())),
-                  child: _buildMentorCard(sx, sy,
-                      'Bambang', 'Awardee BSI Scholarship', 5),
-                ),
-                SizedBox(width: sx(12)),
-                GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const MentorChatScreen())),
-                  child: _buildMentorCard(sx, sy,
-                      'Bambang', 'Awardee BSI Scholarship', 5),
-                ),
-                SizedBox(width: sx(12)),
-                GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const MentorChatScreen())),
-                  child: _buildMentorCard(sx, sy,
-                      'Bambang', 'Awardee BSI Scholarship', 5),
-                ),
-              ],
-            ),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: Color(0xFF016178)))
+                : _mentors.isNotEmpty
+                    ? ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(horizontal: sx(20)),
+                        itemCount: _mentors.length,
+                        separatorBuilder: (_, __) => SizedBox(width: sx(12)),
+                        itemBuilder: (context, i) {
+                          final m = _mentors[i];
+                          return GestureDetector(
+                            onTap: () => _showMentorDetail(m),
+                            child: _buildMentorCard(sx, sy,
+                                m.name,
+                                m.university ?? 'Mentor',
+                                m.ratingScore.round(),
+                                m.profilePicture,
+                            )
+                          );
+                        },
+                      )
+                    : ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(horizontal: sx(20)),
+                        children: [
+                          GestureDetector(
+                            onTap: () {},
+                            child: _buildMentorCard(sx, sy, 'Bambang', 'Universitas Indonesia', 5, null),
+                          ),
+                        ],
+                      ),
           ),
         ],
       ),
+    ),
+    ),
     );
   }
 
   // ─── Profile Card (362×124) ──────────────────────────
   Widget _buildProfileCard(
       double Function(double) sx, double Function(double) sy) {
+    if (_isLoading) {
+      return Container(
+        width: sx(362), height: sy(124),
+        decoration: BoxDecoration(
+          color: Colors.white, borderRadius: BorderRadius.circular(sx(16)),
+        ),
+        child: const Center(child: CircularProgressIndicator(color: Color(0xFF016178))),
+      );
+    }
+    
+    final progressPct = _data?.globalProgress ?? 0;
+    
+    // API v2 includes user object in /student/home response
+    final name = _data?.user?.name ?? 'Pengguna';
+    final awardeeList = _data?.user?.awardee ?? [];
+    final awardeeText = awardeeList.isNotEmpty ? awardeeList.join(', ') : (_data?.user?.university ?? '');
+    final String? profilePicUrl = _data?.user?.profilePicture;
+    final String fullProfilePicUrl = profilePicUrl ?? '';
+    
+    final taskCompleted = _data?.taskCompleted ?? 0;
+    final taskTotal = _data?.taskTotal ?? 0;
+    final taskProgress = taskTotal > 0 ? (taskCompleted / taskTotal).clamp(0.0, 1.0) : 0.0;
+    final fasePercentage = _data?.fasePercentage ?? 0;
+    final daysLeft = _data?.daysLeft ?? 0;
+
     return SizedBox(
       width: sx(362),
       height: sy(124),
@@ -323,10 +499,16 @@ class HomePage extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               clipBehavior: Clip.antiAlias,
-              child: Image.asset(
-                'assets/images/avatar_profile.png',
-                fit: BoxFit.cover,
-              ),
+              child: fullProfilePicUrl.isNotEmpty
+                  ? Image.network(
+                      fullProfilePicUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Image.asset('assets/images/avatar_profile.png', fit: BoxFit.cover),
+                    )
+                  : Image.asset(
+                      'assets/images/avatar_profile.png',
+                      fit: BoxFit.cover,
+                    ),
             ),
           ),
           // Name
@@ -334,7 +516,7 @@ class HomePage extends StatelessWidget {
             left: sx(72),
             top: sy(23),
             child: Text(
-              'Arief Adhitya Ramadhan',
+              name,
               style: TextStyle(
                 color: Colors.black,
                 fontSize: sx(12),
@@ -343,16 +525,21 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-          // University
+          // Awardee / University
           Positioned(
             left: sx(72),
             top: sy(41),
-            child: Text(
-              'IPB University',
-              style: TextStyle(
-                color: Colors.black.withValues(alpha: 0.50),
-                fontSize: sx(10),
-                fontFamily: 'Poppins',
+            child: SizedBox(
+              width: sx(160),
+              child: Text(
+                awardeeText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.black.withValues(alpha: 0.50),
+                  fontSize: sx(10),
+                  fontFamily: 'Poppins',
+                ),
               ),
             ),
           ),
@@ -372,7 +559,7 @@ class HomePage extends StatelessWidget {
                             color: Colors.black.withValues(alpha: 0.50),
                             fontSize: sx(8),
                             fontFamily: 'Poppins')),
-                    Text('75%',
+                    Text('$fasePercentage%',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: Colors.black,
@@ -406,7 +593,7 @@ class HomePage extends StatelessWidget {
                             color: Colors.black.withValues(alpha: 0.50),
                             fontSize: sx(8),
                             fontFamily: 'Poppins')),
-                    Text('24',
+                    Text('${daysLeft.abs()}',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: Colors.black,
@@ -434,11 +621,11 @@ class HomePage extends StatelessWidget {
                     fontSize: sx(8),
                     fontFamily: 'Poppins')),
           ),
-          // 6/10
+          // taskCompleted/taskTotal
           Positioned(
             left: sx(203),
             top: sy(73),
-            child: Text('6/10',
+            child: Text('$taskCompleted/$taskTotal',
                 style: TextStyle(
                     color: Colors.black.withValues(alpha: 0.50),
                     fontSize: sx(8),
@@ -463,18 +650,20 @@ class HomePage extends StatelessWidget {
             left: sx(16),
             top: sy(89),
             child: Container(
-              width: sx(128),
+              width: sx(205) * taskProgress,
               height: sy(9),
-              decoration: ShapeDecoration(
-                color: const Color(0xFFF2BC45),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(sx(8)),
-                    bottomLeft: Radius.circular(sx(8)),
+                decoration: ShapeDecoration(
+                  color: const Color(0xFFF2BC45),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: taskProgress >= 1.0 
+                      ? BorderRadius.circular(sx(8))
+                      : BorderRadius.only(
+                          topLeft: Radius.circular(sx(8)),
+                          bottomLeft: Radius.circular(sx(8)),
+                        ),
                   ),
                 ),
               ),
-            ),
           ),
           // Legend
           Positioned(
@@ -525,7 +714,7 @@ class HomePage extends StatelessWidget {
                       style: TextStyle(
                           color: Colors.black.withValues(alpha: 0.50),
                           fontSize: sx(8), fontFamily: 'Poppins')),
-                  Text('10',
+                  Text(_isLoading ? '-' : _packages.length.toString(),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                           color: Colors.black,
@@ -544,17 +733,42 @@ class HomePage extends StatelessWidget {
   // ─── Nearby Section ──────────────────────────────────
   Widget _buildNearbySection(
       double Function(double) sx, double Function(double) sy) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildNearbyCard(sx, sy, 'Penugasan Terdekat', 'Draft Esai Diri...',
-            '24 Maret 2026', Icons.description_outlined,
-            const Color(0xFFF0FCFF), const Color(0xFF016178), sx(173)),
-        SizedBox(width: sx(15)),
-        _buildNearbyCard(sx, sy, 'Mentoring Terdekat', 'Mentoring #1',
-            '26 Maret 2026', Icons.groups_outlined,
-            const Color(0xFFFFF8E6), const Color(0xFFF2BC45), sx(174)),
-      ],
+    if (_isLoading) return const SizedBox();
+
+    final activities = _data?.upcomingActivities ?? [];
+    if (activities.isEmpty) {
+       return SizedBox(
+         width: sx(362),
+         height: sy(51),
+         child: Center(
+           child: Text('Tidak ada aktivitas terdekat',
+               style: TextStyle(color: Colors.black.withValues(alpha: 0.50), fontSize: sx(12), fontFamily: 'Poppins')),
+         ),
+       );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: activities.map((act) {
+          final isTask = act.type == 'task';
+          return Padding(
+            padding: EdgeInsets.only(right: sx(15)),
+            child: _buildNearbyCard(
+              sx, sy, 
+              isTask ? 'Penugasan Terdekat' : 'Mentoring Terdekat', 
+              act.title,
+              act.formattedDate, 
+              isTask ? Icons.description_outlined : Icons.groups_outlined,
+              isTask ? const Color(0xFFF0FCFF) : const Color(0xFFFFF8E6), 
+              isTask ? const Color(0xFF016178) : const Color(0xFFF2BC45), 
+              sx(173)
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -626,7 +840,19 @@ class HomePage extends StatelessWidget {
 
   // ─── Article Image Card (245×138) ─────────────────────
   Widget _buildArticleImageCard(double Function(double) sx,
-      double Function(double) sy, String imagePath) {
+      double Function(double) sy, ArticleModel article) {
+    
+    String imagePath = article.imageUrl.isNotEmpty ? article.imageUrl : 'assets/images/artikel1.png';
+    Widget imageWidget;
+    if (imagePath.startsWith('http')) {
+      imageWidget = Image.network(imagePath, fit: BoxFit.cover, errorBuilder: (c, e, s) => Image.asset('assets/images/artikel1.png', fit: BoxFit.cover));
+    } else if (imagePath.startsWith('/storage')) {
+      final hostUrl = ApiConstants.baseUrl.replaceAll('/api/v1', '');
+      imageWidget = Image.network('$hostUrl$imagePath', fit: BoxFit.cover, errorBuilder: (c, e, s) => Image.asset('assets/images/artikel1.png', fit: BoxFit.cover));
+    } else {
+      imageWidget = Image.asset(imagePath, fit: BoxFit.cover);
+    }
+
     return Container(
       width: sx(245),
       height: sy(138),
@@ -638,9 +864,44 @@ class HomePage extends StatelessWidget {
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Image.asset(
-        imagePath,
-        fit: BoxFit.cover,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          imageWidget,
+          // Gradient overlay for text readability
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: sy(60),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Colors.black.withValues(alpha: 0.8), Colors.transparent],
+                ),
+              ),
+            ),
+          ),
+          // Title text
+          Positioned(
+            left: sx(12),
+            right: sx(12),
+            bottom: sy(12),
+            child: Text(
+              article.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: sx(12),
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -698,7 +959,12 @@ class HomePage extends StatelessWidget {
 
   // ─── Mentor Card (131×131) ─────────────────────────
   Widget _buildMentorCard(double Function(double) sx,
-      double Function(double) sy, String name, String title, int stars) {
+      double Function(double) sy, String name, String university, int stars, String? profilePicUrl) {
+    
+    final String fullProfilePicUrl = profilePicUrl != null && !profilePicUrl.startsWith('http')
+        ? '${ApiConstants.baseUrl.replaceAll('/api/v1', '')}/storage/$profilePicUrl'
+        : profilePicUrl ?? '';
+        
     return Container(
       width: sx(131),
       height: sy(131),
@@ -714,27 +980,23 @@ class HomePage extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Avatar with gold ring + actual image
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: sx(58.95), height: sx(58.95),
-                decoration: const ShapeDecoration(
-                    color: Color(0xFFEFAD05), shape: OvalBorder()),
-              ),
-              Container(
-                width: sx(54), height: sx(54),
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Image.asset(
-                  'assets/images/avatar_profile.png',
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ],
+          // Avatar with actual image
+          Container(
+            width: sx(54), height: sx(54),
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: fullProfilePicUrl.isNotEmpty
+                ? Image.network(
+                    fullProfilePicUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Image.asset('assets/images/avatar_profile.png', fit: BoxFit.cover),
+                  )
+                : Image.asset(
+                    'assets/images/avatar_profile.png',
+                    fit: BoxFit.cover,
+                  ),
           ),
           SizedBox(height: sy(6)),
           Text(name,
@@ -744,11 +1006,16 @@ class HomePage extends StatelessWidget {
                   fontSize: sx(10), fontFamily: 'Poppins',
                   fontWeight: FontWeight.w500)),
           SizedBox(height: sy(2)),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: Colors.black.withValues(alpha: 0.50),
-                  fontSize: sx(8), fontFamily: 'Poppins')),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: sx(4)),
+            child: Text(university,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: Colors.black.withValues(alpha: 0.50),
+                    fontSize: sx(8), fontFamily: 'Poppins')),
+          ),
           SizedBox(height: sy(3)),
           // Star rating
           Row(
@@ -764,6 +1031,111 @@ class HomePage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  // ─── Mentor Detail Modal ───────────────────────────────
+  void _showMentorDetail(HomeMentorModel mentor) {
+    showDialog(
+      context: context,
+      builder: (_) {
+        final String profilePicUrl = mentor.profilePicture != null && !mentor.profilePicture!.startsWith('http')
+            ? '${ApiConstants.baseUrl.replaceAll('/api/v1', '')}/storage/${mentor.profilePicture}'
+            : mentor.profilePicture ?? '';
+
+        return Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 80, height: 80,
+                      decoration: const ShapeDecoration(color: Color(0xFFEFAD05), shape: OvalBorder()),
+                    ),
+                    Container(
+                      width: 74, height: 74,
+                      decoration: const BoxDecoration(shape: BoxShape.circle),
+                      clipBehavior: Clip.antiAlias,
+                      child: profilePicUrl.isNotEmpty
+                          ? Image.network(
+                              profilePicUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Image.asset('assets/images/avatar_profile.png', fit: BoxFit.cover),
+                            )
+                          : Image.asset('assets/images/avatar_profile.png', fit: BoxFit.cover),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  mentor.name,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Color(0xFF132440), fontSize: 18, fontFamily: 'Poppins', fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  mentor.university ?? '-',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: Colors.black.withValues(alpha: 0.50), fontSize: 12, fontFamily: 'Poppins'),
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 8),
+                _buildMentorDetailRow('Awardee', mentor.awardee.isNotEmpty ? mentor.awardee.join(', ') : '-'),
+                const SizedBox(height: 8),
+                _buildMentorDetailRow('Beasiswa Diampu', mentor.beasiswaDiampu.isNotEmpty ? mentor.beasiswaDiampu.join(', ') : '-'),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF016178),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Tutup', style: TextStyle(fontFamily: 'Poppins', color: Colors.white)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMentorDetailRow(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.black.withValues(alpha: 0.50),
+            fontSize: 10,
+            fontFamily: 'Poppins',
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 12,
+            fontFamily: 'Poppins',
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 } 
