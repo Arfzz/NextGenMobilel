@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../home/home_screen.dart';
 import '../mentor_dashboard/mentor_dashboard_screen.dart';
 import '../../core/services/auth_service.dart';
-import 'forgot_password_screen.dart';
 
 /// Figma canvas: 402 x 874
 /// Login screen — revised design: gradient background, new colors.
@@ -217,24 +216,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              // ── "Lupa Password?"
-              Positioned(
-                right: sx(20), top: _errorMessage != null ? sy(578) : sy(555),
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()));
-                  },
-                  child: Text(
-                    'Lupa Password?',
-                    style: TextStyle(
-                      color: const Color(0xFF016178),
-                      fontSize: sx(12),
-                      fontFamily: 'Poppins',
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ),
-              ),
 
               // ── Tombol Masuk
               Positioned(

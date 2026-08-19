@@ -98,48 +98,6 @@ class AuthService {
     }
   }
 
-  // ── Forgot Password ────────────────────────────────────
-  Future<AuthResult> forgotPassword(String email) async {
-    try {
-      final res = await _client.post(
-        '/api/v1/auth/forgot-password',
-        data: {'email': email},
-      );
-      return AuthResult(
-        success: true,
-        error: (res.data as Map<String, dynamic>)['message'] as String?,
-      );
-    } on DioException catch (e) {
-      return AuthResult(
-        success: false,
-        error: _extractError(e, 'Gagal mengirim kode OTP.'),
-      );
-    }
-  }
-
-  // ── Reset Password ─────────────────────────────────────
-  Future<AuthResult> resetPassword(String email, String token, String password) async {
-    try {
-      final res = await _client.post(
-        '/api/v1/auth/reset-password',
-        data: {
-          'email': email,
-          'token': token,
-          'password': password,
-        },
-      );
-      return AuthResult(
-        success: true,
-        error: (res.data as Map<String, dynamic>)['message'] as String?,
-      );
-    } on DioException catch (e) {
-      return AuthResult(
-        success: false,
-        error: _extractError(e, 'Kode OTP tidak valid atau salah.'),
-      );
-    }
-  }
-
   // ── Logout ───────────────────────────────────────────
   Future<void> logout() async {
     try {
